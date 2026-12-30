@@ -1548,6 +1548,56 @@
     }
     .clock-footer .clk-mode:active { transform: scale(.96); }
 
+
+    .limonata-full-bleed.is-fullscreen {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      margin: 0 !important;
+      padding: calc(var(--safe-top, 0px)) 0 calc(var(--safe-bottom, 0px));
+      background: #17120F;
+      border-radius: 0;
+      display: flex;
+      align-items: stretch;
+      justify-content: center;
+    }
+    .limonata-full-bleed.is-fullscreen iframe {
+      width: 100% !important;
+      height: 100% !important;
+      border-radius: 0 !important;
+    }
+    .limonata-fs-close {
+      position: fixed;
+      top: calc(10px + var(--safe-top, 0px));
+      right: 12px;
+      z-index: 95;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      height: 38px;
+      padding: 0 13px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(23, 18, 15, 0.78);
+      color: #F5EEE3;
+      font-size: 13px;
+      font-weight: 700;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      cursor: pointer;
+    }
+    .limonata-full-bleed.is-fullscreen .limonata-fs-close {
+      display: inline-flex;
+    }
+    body.limonata-fs-open {
+      overflow: hidden !important;
+    }
+    button.limonata-fullscreen-link {
+      width: 100%;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
   </style>
 </head>
 <body>
@@ -2939,7 +2989,9 @@
        7B. LİMONATA OYUN SEKMESİ (iframe + postMessage -> Yerel & Firestore)
        ========================================================================= */
     function stopFlappyLoop() {
-      // Oyun iframe içinde bağımsız çalışır; durdurulacak dış döngü yok.
+      const wrap = document.getElementById("limonata-frame-wrap");
+      if (wrap) wrap.classList.remove("is-fullscreen");
+      document.body.classList.remove("limonata-fs-open");
     }
 
     function getFlappyScoresMap() {
@@ -2993,7 +3045,8 @@
       const totalScore = Math.max(storedTotal, histTotal);
       const runs = Math.max(0, Math.floor(Number(rec?.runs) || 0));
       const enUzak = Math.max(0, Math.floor(Number(rec?.enUzak) || 0));
-      return { weekTotal, weekRuns, totalScore, best, runs, enUzak };
+      const totalMesafe = Math.max(0, Math.floor(Number(rec?.totalMesafe) || 0));
+      return { weekTotal, weekRuns, totalScore, totalMesafe, best, runs, enUzak };
     }
 
     async function pushFlappyRecord(uid, rec) {
@@ -3050,17 +3103,21 @@
     }
 
     async function saveLimonataScore({ skor, rekor = 0, mesafe = 0, yem = 0 }) {
-      const score = Math.floor(Number(skor) || 0);
-      if (!Number.isFinite(score) || score <= 0) return;
+      const rawScore = Math.max(0, Math.floor(Number(skor) || 0));
       const dist = Math.max(0, Math.floor(Number(mesafe) || 0));
+      const score = rawScore > 0 ? rawScore : dist;
+      if (!Number.isFinite(score) || (score <= 0 && dist <= 0)) return;
       const seeds = Math.max(0, Math.floor(Number(yem) || 0));
       const gameBest = Math.max(0, Math.floor(Number(rekor) || 0));
 
       const uid = state.myUid;
       const name = getMyDisplayName();
-      const email = state.myEmail || state.store.users?.[uid]?.email || "";
+      const email = (state.myEmail || state.store.users?.[uid]?.email || "").trim().toLowerCase();
       const map = getFlappyScoresMap();
-      const rec = map[uid] || { uid, email, name, best: 0, totalScore: 0, runs: 0, enUzak: 0, history: [] };
+      const existing = map[uid];
+      const rec = (existing && existing.resetVer === FLAPPY_RESET_VER)
+        ? existing
+        : { uid, email, name, best: 0, totalScore: 0, totalMesafe: 0, runs: 0, enUzak: 0, history: [], resetVer: FLAPPY_RESET_VER };
       rec.name = name;
       if (email) rec.email = email;
       rec.uid = uid;
@@ -3069,6 +3126,7 @@
       if (bestCand > (rec.best || 0)) rec.best = bestCand;
       if (dist > (rec.enUzak || 0)) rec.enUzak = dist;
       rec.totalScore = (Math.floor(Number(rec.totalScore) || 0)) + score;
+      rec.totalMesafe = (Math.floor(Number(rec.totalMesafe) || 0)) + dist;
       rec.runs = (rec.runs || 0) + 1;
       rec.lastPlayedAt = Date.now();
       rec.history = [{ score, mesafe: dist, yem: seeds, at: Date.now(), uid, email, name }, ...(rec.history || [])].slice(0, 300);
@@ -3110,10 +3168,12 @@
 
       const myMeta = [
         mySum.best ? `En iyi ${mySum.best.toLocaleString("tr-TR")}` : "",
+        mySum.totalMesafe ? `${mySum.totalMesafe.toLocaleString("tr-TR")} m` : "",
         mySum.runs ? `${mySum.runs} oyun` : ""
       ].filter(Boolean).join(" · ");
       const paMeta = [
         paSum.best ? `En iyi ${paSum.best.toLocaleString("tr-TR")}` : "",
+        paSum.totalMesafe ? `${paSum.totalMesafe.toLocaleString("tr-TR")} m` : "",
         paSum.runs ? `${paSum.runs} oyun` : ""
       ].filter(Boolean).join(" · ");
 
@@ -3197,20 +3257,31 @@
             <h2 style="margin:0;font-family:var(--font-serif);font-size:26px;font-weight:600;">Limonata</h2>
           </div>
 
-          <div class="limonata-full-bleed">
+          <div id="limonata-frame-wrap" class="limonata-full-bleed">
+            <button type="button" id="btn-limonata-fs-close" class="limonata-fs-close" aria-label="Tam ekrandan çık">× Kapat</button>
             <iframe id="limonata-iframe" src="limonata-oyunu.html" title="Limonata oyunu"
               allow="autoplay; fullscreen; web-share; clipboard-write"
               style="width:100%;height:min(80dvh,640px);border:0;border-radius:20px;display:block;"></iframe>
           </div>
 
-          <a href="limonata-oyunu.html" class="limonata-fullscreen-link">
+          <button type="button" id="btn-limonata-fs" class="limonata-fullscreen-link">
             <svg class="svg-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
             <span>Tam ekran oyna</span>
-          </a>
+          </button>
         </section>
 
         <div id="limonata-scores-wrap" style="margin-top:16px;"></div>
       `;
+      const wrap = document.getElementById("limonata-frame-wrap");
+      const openBtn = document.getElementById("btn-limonata-fs");
+      const closeBtn = document.getElementById("btn-limonata-fs-close");
+      const setFs = on => {
+        if (!wrap) return;
+        wrap.classList.toggle("is-fullscreen", on);
+        document.body.classList.toggle("limonata-fs-open", on);
+      };
+      openBtn?.addEventListener("click", () => setFs(true));
+      closeBtn?.addEventListener("click", () => setFs(false));
       renderGameTabScoresOnly();
     }
 
