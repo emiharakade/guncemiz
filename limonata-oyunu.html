@@ -473,6 +473,7 @@ function harfSeritCiz() {
 
 function sifirla(menu) {
   S = {
+    oyuncuOynadi: false,
     puan: 0, yem: 0, limon: 0, can: AYAR.can, kombo: 0, komboT: 0, enKombo: 0, ez: 0, zincir: 0,
     dalga: 0, altinDalga: false, sivi: 0, miknatis: 0, kalkan: false, sure: 0, bolge: 0, hiz: AYAR.hizBas,
     rekorGecti: false, bayrakGecti: false, tehdit: false, sahinBekle: 8,
@@ -701,9 +702,9 @@ function hediyeAc(h) {
 
 /* ================= GİRDİ ================= */
 const dokunmatik = () => matchMedia('(pointer:coarse)').matches;
-function bas() { if (durum !== 'oyun') return; k.basili = true; k.tampon = .13; }
+function bas() { if (durum !== 'oyun') return; S.oyuncuOynadi = true; k.basili = true; k.tampon = .13; }
 function birak() { if (k.basili && k.vy < -260 && !k.yerde && !k.firla) k.vy *= .55; k.basili = false; }
-function dalisYap() {
+function dalisYap() { if (durum === 'oyun' && S) S.oyuncuOynadi = true;
   if (durum !== 'oyun' || k.dal || k.sonraDal > 0) return;
   if (k.yerde) { k.vy = -430; k.yerde = false; k.kojot = 0; k.sonraDal = .15; return; }
   k.dal = true; k.firla = false; k.vy = AYAR.dalis; Ses.cal('dal');
@@ -1561,7 +1562,10 @@ const UNVAN = [[0, 'Yumurtadan Yeni Çıktı'], [800, 'Acemi Kanat'], [2500, 'Ba
 let sonuc = null;
 function bitir() {
   durum = 'bitis';
-  const mesafe = max(0, floor(k.x / 50)), p = floor(S.puan) + mesafe, yeni = !TEST && p > kayit.rekor;
+  const oynandi = Boolean(S.oyuncuOynadi || S.yem > 0 || S.ezilen > 0);
+  const mesafe = oynandi ? max(0, floor(k.x / 50)) : 0;
+  const p = oynandi ? max(floor(S.puan), mesafe) : 0;
+  const yeni = oynandi && !TEST && p > kayit.rekor;
   if (!TEST) {
     if (yeni) kayit.rekor = p;
     if (mesafe > (kayit.enUzak || 0)) kayit.enUzak = mesafe;
@@ -1582,7 +1586,7 @@ function bitir() {
   const t0 = performance.now();
   (function say(t) { if (durum !== 'bitis') return; const u = kis((t - t0) / 800, 0, 1); $('sonSkor').textContent = fmt(p * (1 - (1 - u) ** 3)); if (u < 1) requestAnimationFrame(say); })(t0);
   if (yeni) Ses.cal('rekor');
-  if (!bitisGonderildi && parent !== window) {
+  if (oynandi && !bitisGonderildi && parent !== window) {
     bitisGonderildi = true;
     parent.postMessage({type: 'limonata:bitti', skor: p, rekor: kayit.rekor, mesafe, yem: S.yem}, '*');
   }
