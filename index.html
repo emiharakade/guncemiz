@@ -1759,7 +1759,8 @@
       unsubs: [],
       syncState: isFirebaseConfigured() ? "syncing" : "demo",
       flappySyncError: "",
-      gameHistoryFilter: "all"
+      gameHistoryFilter: "all",
+      flappyWeekOffset: 0
     };
 
     if (!state.store.seasons.some(s => s.id === SEASON_1_DATA.id)) {
@@ -2850,12 +2851,37 @@
       return { uid: state.partnerUid, rec: null };
     }
 
-    function formatShortTimeTR(ts) {
-      if (!ts) return "";
-      const d = new Date(ts);
-      const hh = String(d.getHours()).padStart(2, "0");
-      const mm = String(d.getMinutes()).padStart(2, "0");
-      return `${formatDateTR(d, false)} · ${hh}:${mm}`;
+    function getWeekBoundsByOffset(offset = 0) {
+      const now = new Date();
+      const day = now.getDay(); // 0=Pazar, 1=Pzt..6=Cmt
+      const diffToMonday = day === 0 ? -6 : 1 - day;
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday + offset * 7, 0, 0, 0, 0);
+      const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6, 23, 59, 59, 999);
+      const label = `${formatDateTR(start, false)} – ${formatDateTR(end, false)}`;
+      const title = offset === 0 ? "Bu Hafta" : offset === -1 ? "Geçen Hafta" : "Haftalık Skor";
+      return { startMs: start.getTime(), endMs: end.getTime(), label, title };
+    }
+
+    function computeFlappySummary(rec, weekBounds) {
+      const hist = Array.isArray(rec?.history) ? rec.history : [];
+      let weekTotal = 0;
+      let weekRuns = 0;
+      let histTotal = 0;
+      hist.forEach(item => {
+        const s = Math.max(0, Math.floor(Number(item?.score) || 0));
+        const at = Number(item?.at) || 0;
+        histTotal += s;
+        if (at >= weekBounds.startMs && at <= weekBounds.endMs) {
+          weekTotal += s;
+          if (s > 0) weekRuns++;
+        }
+      });
+      const storedTotal = Math.max(0, Math.floor(Number(rec?.totalScore) || 0));
+      const best = Math.max(0, Math.floor(Number(rec?.best) || 0));
+      const totalScore = Math.max(storedTotal, histTotal, best);
+      const runs = Math.max(0, Math.floor(Number(rec?.runs) || 0));
+      const enUzak = Math.max(0, Math.floor(Number(rec?.enUzak) || 0));
+      return { weekTotal, weekRuns, totalScore, best, runs, enUzak };
     }
 
     async function pushFlappyRecord(uid, rec) {
@@ -2881,14 +2907,14 @@
       const localBest = Math.floor(Number(localGame.rekor) || 0);
       const localRuns = Math.floor(Number(localGame.oyun) || 0);
       const localDist = Math.floor(Number(localGame.enUzak) || 0);
-      if (localBest <= 0 && localRuns <= 0 && localDist <= 0) return;
+      if (localBest <= 0 && localDist <= 0) return;
 
       const uid = state.myUid;
       if (!uid || uid === "demo-me") return;
       const name = getMyDisplayName();
       const email = state.myEmail || state.store.users?.[uid]?.email || "";
       const map = getFlappyScoresMap();
-      const rec = map[uid] || { uid, email, name, best: 0, runs: 0, enUzak: 0, history: [] };
+      const rec = map[uid] || { uid, email, name, best: 0, totalScore: 0, runs: 0, enUzak: 0, history: [] };
       let changed = false;
 
       if (rec.name !== name) { rec.name = name; changed = true; }
@@ -2899,13 +2925,12 @@
         rec.lastPlayedAt = Date.now();
         changed = true;
       }
-      if (localRuns > (rec.runs || 0)) {
-        rec.runs = localRuns;
-        rec.lastPlayedAt = Date.now();
-        changed = true;
-      }
       if (localDist > (rec.enUzak || 0)) {
         rec.enUzak = localDist;
+        changed = true;
+      }
+      if (localRuns > (rec.runs || 0) && localBest > 0) {
+        rec.runs = localRuns;
         changed = true;
       }
 
@@ -2919,7 +2944,7 @@
 
     async function saveLimonataScore({ skor, rekor = 0, mesafe = 0, yem = 0 }) {
       const score = Math.floor(Number(skor) || 0);
-      if (!Number.isFinite(score) || score < 0) return;
+      if (!Number.isFinite(score) || score <= 0) return;
       const dist = Math.max(0, Math.floor(Number(mesafe) || 0));
       const seeds = Math.max(0, Math.floor(Number(yem) || 0));
       const gameBest = Math.max(0, Math.floor(Number(rekor) || 0));
@@ -2928,16 +2953,17 @@
       const name = getMyDisplayName();
       const email = state.myEmail || state.store.users?.[uid]?.email || "";
       const map = getFlappyScoresMap();
-      const rec = map[uid] || { uid, email, name, best: 0, runs: 0, enUzak: 0, history: [] };
+      const rec = map[uid] || { uid, email, name, best: 0, totalScore: 0, runs: 0, enUzak: 0, history: [] };
       rec.name = name;
       if (email) rec.email = email;
       rec.uid = uid;
       const bestCand = Math.max(score, gameBest);
       if (bestCand > (rec.best || 0)) rec.best = bestCand;
       if (dist > (rec.enUzak || 0)) rec.enUzak = dist;
+      rec.totalScore = (Math.floor(Number(rec.totalScore) || 0)) + score;
       rec.runs = (rec.runs || 0) + 1;
       rec.lastPlayedAt = Date.now();
-      rec.history = [{ score, mesafe: dist, yem: seeds, at: Date.now(), uid, email, name }, ...(rec.history || [])].slice(0, 25);
+      rec.history = [{ score, mesafe: dist, yem: seeds, at: Date.now(), uid, email, name }, ...(rec.history || [])].slice(0, 300);
       map[uid] = rec;
       saveStore();
 
@@ -2948,103 +2974,78 @@
     function buildScoreCardsHTML() {
       const map = getFlappyScoresMap();
       const myName = getMyDisplayName();
-      const myRec = map[state.myUid] || { uid: state.myUid, email: state.myEmail, name: myName, best: 0, runs: 0, enUzak: 0, history: [] };
+      const myRec = map[state.myUid] || { uid: state.myUid, email: state.myEmail, name: myName, best: 0, totalScore: 0, runs: 0, enUzak: 0, history: [] };
       const { uid: paUid, rec: rawPaRec } = resolvePartnerFlappyRec(map);
-      const paName = paUid ? resolveLabelByUid(paUid, rawPaRec) : getPartnerDisplayName();
-      const paRec = rawPaRec || { uid: paUid, name: paName, best: 0, runs: 0, enUzak: 0, history: [] };
+      const paFallback = myName === "E" ? "M" : "E";
+      const paName = paUid && rawPaRec ? resolveLabelByUid(paUid, rawPaRec) : paFallback;
+      const paRec = rawPaRec || { uid: paUid, name: paName, best: 0, totalScore: 0, runs: 0, enUzak: 0, history: [] };
 
-      const combined = [];
-      const seenKeys = new Set();
-      const appendHistory = (uidKey, rec) => {
-        if (!rec || !uidKey || seenKeys.has(uidKey)) return;
-        seenKeys.add(uidKey);
-        const ownerLabel = resolveLabelByUid(uidKey, rec);
-        (rec.history || []).forEach(x => {
-          combined.push({
-            score: Number(x.score || 0),
-            mesafe: Number(x.mesafe || 0),
-            yem: Number(x.yem || 0),
-            at: Number(x.at || 0),
-            who: ownerLabel
-          });
-        });
-      };
+      const weekOffset = Math.min(0, Math.floor(Number(state.flappyWeekOffset) || 0));
+      state.flappyWeekOffset = weekOffset;
+      const week = getWeekBoundsByOffset(weekOffset);
+      const mySum = computeFlappySummary(myRec, week);
+      const paSum = computeFlappySummary(paRec, week);
+      const periodPhrase = weekOffset === 0 ? "bu hafta" : "o hafta";
 
-      appendHistory(state.myUid, myRec);
-      if (paUid) appendHistory(paUid, paRec);
-      Object.keys(map).forEach(k => {
-        if (k !== "demo-me" && k !== "demo-partner" && map[k]) appendHistory(k, map[k]);
-      });
-
-      combined.sort((a, b) => b.at - a.at);
-      const countE = combined.filter(x => x.who === "E").length;
-      const countM = combined.filter(x => x.who === "M").length;
-      const maxScore = combined.reduce((m, x) => Math.max(m, x.score), 0);
-
-      const filter = state.gameHistoryFilter || "all";
-      const filtered = (filter === "E" || filter === "M")
-        ? combined.filter(x => x.who === filter)
-        : combined;
-      const shownHistory = filtered.slice(0, 20);
+      const weekLead = (mySum.weekTotal === 0 && paSum.weekTotal === 0)
+        ? (weekOffset === 0 ? "Bu hafta henüz skor yok" : "Seçili haftada kayıtlı skor yok")
+        : mySum.weekTotal > paSum.weekTotal
+          ? `${escapeHTML(myName)} ${periodPhrase} önde`
+          : paSum.weekTotal > mySum.weekTotal
+            ? `${escapeHTML(paName)} ${periodPhrase} önde`
+            : `${weekOffset === 0 ? "Bu hafta" : "O hafta"} skorlar eşit`;
 
       const myMeta = [
-        myRec.runs ? `${myRec.runs} oyun` : "",
-        myRec.enUzak ? `En uzak ${myRec.enUzak} m` : ""
+        mySum.best ? `En iyi ${mySum.best.toLocaleString("tr-TR")}` : "",
+        mySum.runs ? `${mySum.runs} oyun` : ""
       ].filter(Boolean).join(" · ");
       const paMeta = [
-        paRec.runs ? `${paRec.runs} oyun` : "",
-        paRec.enUzak ? `En uzak ${paRec.enUzak} m` : ""
+        paSum.best ? `En iyi ${paSum.best.toLocaleString("tr-TR")}` : "",
+        paSum.runs ? `${paSum.runs} oyun` : ""
       ].filter(Boolean).join(" · ");
 
       return `
         <section class="card accent-sky">
-          <div class="card-top" style="margin-bottom:8px;">
-            <span class="eyebrow-badge">${ICO.sparkle} Rekor Tablosu</span>
+          <div class="card-top" style="margin-bottom:8px;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="eyebrow-badge">${ICO.sparkle} ${escapeHTML(week.title)}</span>
+            <div style="display:inline-flex;align-items:center;gap:6px;">
+              <button type="button" id="btn-week-prev" class="icon-btn" style="width:30px;height:30px;border-radius:10px;" aria-label="Önceki hafta">${ICO.chevL}</button>
+              <span class="small-muted" style="font-size:11.5px;min-width:96px;text-align:center;">${escapeHTML(week.label)}</span>
+              <button type="button" id="btn-week-next" class="icon-btn" style="width:30px;height:30px;border-radius:10px;${weekOffset === 0 ? "opacity:.35;cursor:default;" : ""}" aria-label="Sonraki hafta" ${weekOffset === 0 ? "disabled" : ""}>${ICO.chevR}</button>
+            </div>
           </div>
           <div class="versus-names" style="margin:4px 0 0;">
             <div class="versus-person me">
-              <div class="n">${escapeHTML(myName)} (Sen · En iyi)</div>
-              <div class="p">${(myRec.best || 0).toLocaleString("tr-TR")}</div>
-              ${myMeta ? `<div class="small-muted" style="font-size:11.5px;margin-top:2px;">${escapeHTML(myMeta)}</div>` : ""}
+              <div class="n">${escapeHTML(myName)} (Sen)</div>
+              <div class="p">${mySum.weekTotal.toLocaleString("tr-TR")}</div>
+              <div class="small-muted" style="font-size:11.5px;margin-top:2px;">${mySum.weekRuns} oyun</div>
             </div>
             <div class="versus-person pa">
-              <div class="n">${escapeHTML(paName)} (En iyi)</div>
-              <div class="p">${(paRec.best || 0).toLocaleString("tr-TR")}</div>
-              ${paMeta ? `<div class="small-muted" style="font-size:11.5px;margin-top:2px;">${escapeHTML(paMeta)}</div>` : ""}
+              <div class="n">${escapeHTML(paName)}</div>
+              <div class="p">${paSum.weekTotal.toLocaleString("tr-TR")}</div>
+              <div class="small-muted" style="font-size:11.5px;margin-top:2px;">${paSum.weekRuns} oyun</div>
             </div>
           </div>
-          ${state.flappySyncError ? `<p class="small-muted" style="margin:10px 0 0;color:#b44b3c;">${escapeHTML(state.flappySyncError)}</p>` : ""}
+          <p class="small-muted" style="margin:10px 0 0;text-align:center;">${weekLead}</p>
+          ${state.flappySyncError ? `<p class="small-muted" style="margin:8px 0 0;color:#b44b3c;text-align:center;">${escapeHTML(state.flappySyncError)}</p>` : ""}
         </section>
 
         <section class="card">
-          <div class="history-head">
-            <h3 style="margin:0;font-family:var(--font-serif);font-size:19px;">Oynama Geçmişi</h3>
-            <div class="history-filter" role="tablist" aria-label="Geçmiş filtresi">
-              <button type="button" data-hfilter="all" class="${filter === "all" ? "active" : ""}">Tümü</button>
-              <button type="button" data-hfilter="E" class="${filter === "E" ? "active" : ""}">E</button>
-              <button type="button" data-hfilter="M" class="${filter === "M" ? "active" : ""}">M</button>
+          <div class="card-top" style="margin-bottom:8px;">
+            <span class="eyebrow-badge">${ICO.gamepad} Toplam Skor</span>
+          </div>
+          <div class="versus-names" style="margin:4px 0 0;">
+            <div class="versus-person me">
+              <div class="n">${escapeHTML(myName)} (Sen)</div>
+              <div class="p">${mySum.totalScore.toLocaleString("tr-TR")}</div>
+              ${myMeta ? `<div class="small-muted" style="font-size:11.5px;margin-top:2px;">${escapeHTML(myMeta)}</div>` : ""}
+            </div>
+            <div class="versus-person pa">
+              <div class="n">${escapeHTML(paName)}</div>
+              <div class="p">${paSum.totalScore.toLocaleString("tr-TR")}</div>
+              ${paMeta ? `<div class="small-muted" style="font-size:11.5px;margin-top:2px;">${escapeHTML(paMeta)}</div>` : ""}
             </div>
           </div>
-          <div class="history-summary">
-            <span class="history-pill">E: ${countE} kayıt</span>
-            <span class="history-pill m">M: ${countM} kayıt</span>
-          </div>
-          ${shownHistory.length ? shownHistory.map(item => `
-            <div class="game-history-row" style="align-items:center;gap:10px;">
-              <span class="game-history-who" style="min-width:110px;">
-                <span class="game-who-badge ${item.who === "M" ? "m" : ""}" style="${item.who === "M" ? "background:#B86F5E;color:#fff;" : ""}">${escapeHTML(String(item.who || "?").slice(0,1))}</span>
-                <span style="display:flex;flex-direction:column;line-height:1.2;">
-                  <strong style="font-size:13px;">${escapeHTML(item.who || "?")}</strong>
-                  <span class="small-muted" style="font-size:11px;">${escapeHTML(formatShortTimeTR(item.at))}</span>
-                </span>
-              </span>
-              <span class="small-muted" style="flex:1;text-align:center;font-size:11.5px;">${item.mesafe ? `${item.mesafe} m` : ""}${item.mesafe && item.yem ? " · " : ""}${item.yem ? `${item.yem} yem` : ""}</span>
-              <span style="text-align:right;white-space:nowrap;">
-                ${maxScore > 0 && item.score === maxScore ? `<span style="display:block;font-size:9.5px;font-weight:700;color:var(--sky-deep);text-transform:uppercase;letter-spacing:.04em;">En yüksek</span>` : ""}
-                <strong style="font-family:var(--font-serif);font-size:18px;color:var(--sky-deep);">${item.score.toLocaleString("tr-TR")}</strong>
-              </span>
-            </div>
-          `).join("") : `<p class="small-muted" style="margin:0;">${filter === "all" ? "Henüz kayıtlı oyun yok. Limonata ile ilk uçuşu sen yap!" : `${filter} için henüz kayıtlı oyun yok.`}</p>`}
         </section>
       `;
     }
@@ -3053,12 +3054,17 @@
       const el = document.getElementById("limonata-scores-wrap");
       if (!el) return;
       el.innerHTML = buildScoreCardsHTML();
-      el.querySelectorAll("[data-hfilter]").forEach(btn => {
-        btn.onclick = () => {
-          state.gameHistoryFilter = btn.dataset.hfilter;
-          renderGameTabScoresOnly();
-        };
-      });
+      const prevBtn = el.querySelector("#btn-week-prev");
+      const nextBtn = el.querySelector("#btn-week-next");
+      if (prevBtn) prevBtn.onclick = () => {
+        state.flappyWeekOffset = Math.max(-52, (state.flappyWeekOffset || 0) - 1);
+        renderGameTabScoresOnly();
+      };
+      if (nextBtn) nextBtn.onclick = () => {
+        if ((state.flappyWeekOffset || 0) >= 0) return;
+        state.flappyWeekOffset = Math.min(0, (state.flappyWeekOffset || 0) + 1);
+        renderGameTabScoresOnly();
+      };
     }
 
     function renderGameTab() {
