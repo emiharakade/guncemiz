@@ -3726,7 +3726,14 @@
       // 07:00 - 18:29 gündüz modu, 18:30 - 06:59 gece modu
       return (mins >= 420 && mins < 1110) ? "light" : "dark";
     }
-    let lastAutoThemeApplied = "";
+    function getAutoThemeSlot(now = new Date()) {
+      const mins = now.getHours() * 60 + now.getMinutes();
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      if (mins < 420) d.setDate(d.getDate() - 1); // 00:00-06:59 önceki gecenin dilimidir
+      const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const period = (mins >= 420 && mins < 1110) ? "day" : "night";
+      return `${ymd}-${period}`;
+    }
     function updateClockAndAutoTheme(forceAuto = false) {
       const now = new Date();
       const hh = String(now.getHours()).padStart(2, "0");
@@ -3738,33 +3745,37 @@
       if (dateEl) dateEl.textContent = `${now.getDate()} ${MONTHS_TR[now.getMonth()]} · ${DAYS_TR[now.getDay()]}`;
 
       const autoTheme = getAutoThemeForNow(now);
-      const isAuto = forceAuto || state.store.themeAuto !== false;
-      if (isAuto) {
+      const slot = getAutoThemeSlot(now);
+      const crossedBoundary = state.store.lastAutoSlot !== slot;
+
+      if (forceAuto || crossedBoundary) {
+        state.store.lastAutoSlot = slot;
         state.store.themeAuto = true;
-        if (forceAuto || state.store.theme !== autoTheme || lastAutoThemeApplied !== autoTheme) {
-          lastAutoThemeApplied = autoTheme;
-          setTheme(autoTheme);
-          if (typeof renderForestTab === "function") renderForestTab();
-          if (state.currentTab === "game" && typeof renderGameTabScoresOnly === "function") renderGameTabScoresOnly();
-        }
-        if (modeEl) modeEl.textContent = autoTheme === "light" ? "Gündüz · Otomatik" : "Gece · Otomatik";
+        setTheme(autoTheme);
+        if (typeof renderForestTab === "function") renderForestTab();
+        if (state.currentTab === "game" && typeof renderGameTabScoresOnly === "function") renderGameTabScoresOnly();
       } else {
-        if (modeEl) modeEl.textContent = state.store.theme === "light" ? "Gündüz · Manuel" : "Gece · Manuel";
+        // Aynı zaman dilimindeyken kullanıcının manuel tercihini koru
+        setTheme(state.store.theme || autoTheme);
+      }
+
+      if (modeEl) {
+        const activeTheme = state.store.theme || autoTheme;
+        const suffix = state.store.themeAuto === false ? "Manuel" : "Otomatik";
+        modeEl.textContent = `${activeTheme === "light" ? "Gündüz" : "Gece"} · ${suffix}`;
       }
     }
-    // Varsayılan olarak otomatik saat kuralı açık başlar
-    if (typeof state.store.themeAuto === "undefined") state.store.themeAuto = true;
-    updateClockAndAutoTheme(state.store.themeAuto !== false);
+    updateClockAndAutoTheme(false);
     setInterval(() => updateClockAndAutoTheme(false), 20000);
     document.getElementById("btn-clock-auto")?.addEventListener("click", () => {
       state.store.themeAuto = true;
-      saveStore();
       updateClockAndAutoTheme(true);
       showToast(getAutoThemeForNow() === "light" ? "Otomatik: Gündüz modu (07.00–18.30)" : "Otomatik: Gece modu (18.30–06.59)");
     });
 
     document.getElementById("btn-theme").onclick = () => {
       state.store.themeAuto = false;
+      state.store.lastAutoSlot = getAutoThemeSlot(new Date());
       setTheme(state.store.theme === "dark" ? "light" : "dark");
       updateClockAndAutoTheme(false);
       renderForestTab();
