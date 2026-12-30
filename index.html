@@ -1658,7 +1658,8 @@
       auth: null,
       fb: null,
       unsubs: [],
-      syncState: isFirebaseConfigured() ? "syncing" : "demo"
+      syncState: isFirebaseConfigured() ? "syncing" : "demo",
+      flappySyncError: ""
     };
 
     if (!state.store.seasons.some(s => s.id === SEASON_1_DATA.id)) {
@@ -2683,40 +2684,143 @@
       return state.store.flappy;
     }
 
-    async function saveLimonataScore({ skor, mesafe = 0, yem = 0 }) {
+    function resolvePartnerFlappyRec(map) {
+      if (state.partnerUid && state.partnerUid !== state.myUid && map[state.partnerUid]) {
+        return { uid: state.partnerUid, rec: map[state.partnerUid] };
+      }
+      const fallbackKey = Object.keys(map).find(k => k !== state.myUid && k !== "demo-me" && map[k]);
+      if (fallbackKey) {
+        if (!state.partnerUid || state.partnerUid === "demo-partner") state.partnerUid = fallbackKey;
+        return { uid: fallbackKey, rec: map[fallbackKey] };
+      }
+      return { uid: state.partnerUid, rec: null };
+    }
+
+    function formatShortTimeTR(ts) {
+      if (!ts) return "";
+      const d = new Date(ts);
+      const hh = String(d.getHours()).padStart(2, "0");
+      const mm = String(d.getMinutes()).padStart(2, "0");
+      return `${formatDateTR(d, false)} · ${hh}:${mm}`;
+    }
+
+    async function pushFlappyRecord(uid, rec) {
+      if (state.mode !== "firebase" || !state.db || !state.user || !navigator.onLine) return;
+      try {
+        const { doc, setDoc } = state.fb;
+        await setDoc(doc(state.db, "meta", `flappy_${uid}`), rec, { merge: true });
+        state.flappySyncError = "";
+      } catch (e) {
+        console.error("Limonata skor kaydetme hatası:", e);
+        state.flappySyncError = `Skor buluta kaydedilemedi (${e?.code || "bağlantı/izin hatası"}).`;
+      }
+    }
+
+    async function syncLocalLimonataStats() {
+      let localGame = null;
+      try {
+        const raw = localStorage.getItem("limonata-oyunu");
+        if (raw) localGame = JSON.parse(raw);
+      } catch (e) { return; }
+      if (!localGame || typeof localGame !== "object") return;
+
+      const localBest = Math.floor(Number(localGame.rekor) || 0);
+      const localRuns = Math.floor(Number(localGame.oyun) || 0);
+      const localDist = Math.floor(Number(localGame.enUzak) || 0);
+      if (localBest <= 0 && localRuns <= 0 && localDist <= 0) return;
+
+      const uid = state.myUid;
+      if (!uid || uid === "demo-me") return;
+      const name = getMyDisplayName();
+      const map = getFlappyScoresMap();
+      const rec = map[uid] || { uid, name, best: 0, runs: 0, enUzak: 0, history: [] };
+      let changed = false;
+
+      if (rec.name !== name) { rec.name = name; changed = true; }
+      if (rec.uid !== uid) { rec.uid = uid; changed = true; }
+      if (localBest > (rec.best || 0)) {
+        rec.best = localBest;
+        rec.lastPlayedAt = Date.now();
+        changed = true;
+      }
+      if (localRuns > (rec.runs || 0)) {
+        rec.runs = localRuns;
+        rec.lastPlayedAt = Date.now();
+        changed = true;
+      }
+      if (localDist > (rec.enUzak || 0)) {
+        rec.enUzak = localDist;
+        changed = true;
+      }
+
+      if (changed) {
+        map[uid] = rec;
+        saveStore();
+        await pushFlappyRecord(uid, rec);
+        if (state.currentTab === "game") renderGameTabScoresOnly();
+      }
+    }
+
+    async function saveLimonataScore({ skor, rekor = 0, mesafe = 0, yem = 0 }) {
       const score = Math.floor(Number(skor) || 0);
-      if (score <= 0) return;
+      if (!Number.isFinite(score) || score < 0) return;
+      const dist = Math.max(0, Math.floor(Number(mesafe) || 0));
+      const seeds = Math.max(0, Math.floor(Number(yem) || 0));
+      const gameBest = Math.max(0, Math.floor(Number(rekor) || 0));
+
       const uid = state.myUid;
       const name = getMyDisplayName();
       const map = getFlappyScoresMap();
-      const rec = map[uid] || { uid, name, best: 0, history: [] };
+      const rec = map[uid] || { uid, name, best: 0, runs: 0, enUzak: 0, history: [] };
       rec.name = name;
       rec.uid = uid;
-      if (score > (rec.best || 0)) rec.best = score;
-      rec.history = [{ score, mesafe: Math.floor(Number(mesafe) || 0), yem: Math.floor(Number(yem) || 0), at: Date.now(), name }, ...(rec.history || [])].slice(0, 15);
+      const bestCand = Math.max(score, gameBest);
+      if (bestCand > (rec.best || 0)) rec.best = bestCand;
+      if (dist > (rec.enUzak || 0)) rec.enUzak = dist;
+      rec.runs = (rec.runs || 0) + 1;
+      rec.lastPlayedAt = Date.now();
+      rec.history = [{ score, mesafe: dist, yem: seeds, at: Date.now(), name }, ...(rec.history || [])].slice(0, 25);
       map[uid] = rec;
       saveStore();
 
-      if (state.mode === "firebase" && state.db && state.user && navigator.onLine) {
-        try {
-          const { doc, setDoc } = state.fb;
-          await setDoc(doc(state.db, "meta", `flappy_${uid}`), rec, { merge: true });
-        } catch (e) { console.error("Limonata skor kaydetme hatası:", e); }
-      }
+      await pushFlappyRecord(uid, rec);
       if (state.currentTab === "game") renderGameTabScoresOnly();
     }
 
     function buildScoreCardsHTML() {
       const map = getFlappyScoresMap();
-      const myRec = map[state.myUid] || { name: getMyDisplayName(), best: 0, history: [] };
-      const paRec = map[state.partnerUid] || { name: getPartnerDisplayName(), best: 0, history: [] };
       const myName = getMyDisplayName();
       const paName = getPartnerDisplayName();
+      const myRec = map[state.myUid] || { name: myName, best: 0, runs: 0, enUzak: 0, history: [] };
+      const { uid: paUid, rec: rawPaRec } = resolvePartnerFlappyRec(map);
+      const paRec = rawPaRec || { name: paName, best: 0, runs: 0, enUzak: 0, history: [] };
 
-      const combined = [
-        ...(myRec.history || []).map(x => ({ ...x, who: myName })),
-        ...(paRec.history || []).map(x => ({ ...x, who: paName }))
-      ].sort((a, b) => b.at - a.at).slice(0, 12);
+      const combined = [];
+      const seenKeys = new Set([state.myUid, paUid].filter(Boolean));
+      const appendHistory = (rec, fallbackName) => {
+        const who = rec?.name || fallbackName;
+        (rec?.history || []).forEach(x => {
+          combined.push({ ...x, who: x.name || who });
+        });
+      };
+      appendHistory(myRec, myName);
+      appendHistory(paRec, paName);
+      Object.keys(map).forEach(k => {
+        if (!seenKeys.has(k) && k !== "demo-me" && k !== "demo-partner" && map[k]) {
+          appendHistory(map[k], map[k].name || "?");
+        }
+      });
+      combined.sort((a, b) => (b.at || 0) - (a.at || 0));
+      const shownHistory = combined.slice(0, 20);
+
+      const myMeta = [
+        myRec.runs ? `${myRec.runs} oyun` : "",
+        myRec.enUzak ? `En uzak ${myRec.enUzak} m` : ""
+      ].filter(Boolean).join(" · ");
+      const paMeta = [
+        paRec.runs ? `${paRec.runs} oyun` : "",
+        paRec.enUzak ? `En uzak ${paRec.enUzak} m` : ""
+      ].filter(Boolean).join(" · ");
 
       return `
         <section class="card accent-sky">
@@ -2727,26 +2831,29 @@
             <div class="versus-person me">
               <div class="n">${escapeHTML(myName)} (En iyi)</div>
               <div class="p">${(myRec.best || 0).toLocaleString("tr-TR")}</div>
+              ${myMeta ? `<div class="small-muted" style="font-size:11.5px;margin-top:2px;">${escapeHTML(myMeta)}</div>` : ""}
             </div>
             <div class="versus-person pa">
-              <div class="n">${escapeHTML(paName)} (En iyi)</div>
+              <div class="n">${escapeHTML(paRec.name || paName)} (En iyi)</div>
               <div class="p">${(paRec.best || 0).toLocaleString("tr-TR")}</div>
+              ${paMeta ? `<div class="small-muted" style="font-size:11.5px;margin-top:2px;">${escapeHTML(paMeta)}</div>` : ""}
             </div>
           </div>
+          ${state.flappySyncError ? `<p class="small-muted" style="margin:10px 0 0;color:#b44b3c;">${escapeHTML(state.flappySyncError)}</p>` : ""}
         </section>
 
         <section class="card">
-          <h3 style="margin:0 0 10px;font-family:var(--font-serif);font-size:19px;">Son Skorlar</h3>
-          ${combined.length ? combined.map(item => `
+          <h3 style="margin:0 0 10px;font-family:var(--font-serif);font-size:19px;">Oynama Geçmişi</h3>
+          ${shownHistory.length ? shownHistory.map(item => `
             <div class="game-history-row">
               <span class="game-history-who">
-                <span class="game-who-badge ${item.who === "M" ? "m" : ""}">${escapeHTML(item.who.slice(0,1))}</span>
-                <span>${escapeHTML(item.who)}</span>
+                <span class="game-who-badge ${item.who === "M" ? "m" : ""}">${escapeHTML(String(item.who || "?").slice(0,1))}</span>
+                <span>${escapeHTML(item.who || "?")}</span>
               </span>
-              <span class="small-muted">${item.mesafe ? `${item.mesafe} m · ` : ""}${item.yem ? `${item.yem} yem · ` : ""}${formatDateTR(new Date(item.at), false)}</span>
-              <strong style="font-family:var(--font-serif);font-size:18px;color:var(--sky-deep);">${Number(item.score).toLocaleString("tr-TR")}</strong>
+              <span class="small-muted">${item.mesafe ? `${item.mesafe} m · ` : ""}${item.yem ? `${item.yem} yem · ` : ""}${formatShortTimeTR(item.at)}</span>
+              <strong style="font-family:var(--font-serif);font-size:18px;color:var(--sky-deep);">${Number(item.score || 0).toLocaleString("tr-TR")}</strong>
             </div>
-          `).join("") : `<p class="small-muted" style="margin:0;">Henüz kayıtlı skor yok. Limonata ile ilk uçuşu sen yap!</p>`}
+          `).join("") : `<p class="small-muted" style="margin:0;">Henüz kayıtlı oyun yok. Limonata ile ilk uçuşu sen yap!</p>`}
         </section>
       `;
     }
@@ -2759,6 +2866,7 @@
     function renderGameTab() {
       const root = document.getElementById("tab-game");
       if (!root) return;
+      syncLocalLimonataStats();
       // Iframe zaten varsa yeniden yüklememek için sadece skorları tazele
       if (root.querySelector("#limonata-iframe")) {
         renderGameTabScoresOnly();
@@ -2791,8 +2899,12 @@
     window.addEventListener("message", e => {
       const d = e.data;
       if (d && d.type === "limonata:bitti") {
-        saveLimonataScore({ skor: d.skor, mesafe: d.mesafe, yem: d.yem });
+        saveLimonataScore({ skor: d.skor, rekor: d.rekor, mesafe: d.mesafe, yem: d.yem });
       }
+    });
+    window.addEventListener("focus", () => { if (state.user || state.mode === "demo") syncLocalLimonataStats(); });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && (state.user || state.mode === "demo")) syncLocalLimonataStats();
     });
 
     function renderCalendarTab() {
@@ -3136,16 +3248,25 @@
 
       // Flappy skorlarını meta/flappy_{uid} üzerinden canlı dinle (ekstra kural gerekmez)
       const flappyUnsub = onSnapshot(collection(state.db, "meta"), snap => {
+        state.flappySyncError = "";
+        state.store.flappy = state.store.flappy || {};
         snap.forEach(mDoc => {
           if (mDoc.id.startsWith("flappy_")) {
             const uid = mDoc.id.replace("flappy_", "");
-            state.store.flappy = state.store.flappy || {};
             state.store.flappy[uid] = mDoc.data();
+            if (uid !== state.myUid && (!state.partnerUid || state.partnerUid === "demo-partner")) {
+              state.partnerUid = uid;
+            }
           }
         });
         saveStore();
+        syncLocalLimonataStats();
         if (state.currentTab === "game") renderGameTabScoresOnly();
-      }, () => {});
+      }, err => {
+        console.error("Limonata skor okuma hatası:", err);
+        state.flappySyncError = `Skorlar okunamadı (${err?.code || "bağlantı/izin hatası"}).`;
+        if (state.currentTab === "game") renderGameTabScoresOnly();
+      });
       state.unsubs.push(flappyUnsub);
 
       for (const day of season.days) {
