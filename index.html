@@ -3102,14 +3102,16 @@
       if (state.currentTab === "game") renderGameTabScoresOnly();
     }
 
-    async function saveLimonataScore({ skor, rekor = 0, mesafe = 0, yem = 0 }) {
-      const rawScore = Math.max(0, Math.floor(Number(skor) || 0));
-      const dist = Math.max(0, Math.floor(Number(mesafe) || 0));
-      const score = rawScore > 0 ? rawScore : dist;
-      if (!Number.isFinite(score) || (score <= 0 && dist <= 0)) return;
-      const seeds = Math.max(0, Math.floor(Number(yem) || 0));
-      const gameBest = Math.max(0, Math.floor(Number(rekor) || 0));
-
+    const LIMONATA_PARKUR_SURUM = 1;
+    const LIMONATA_GUNLUK_HAK = 3;
+    function getTurkeyTodayKey() {
+      try {
+        return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date());
+      } catch (e) {
+        return new Date().toISOString().slice(0, 10);
+      }
+    }
+    function ensureMyFlappyRec() {
       const uid = state.myUid;
       const name = getMyDisplayName();
       const email = (state.myEmail || state.store.users?.[uid]?.email || "").trim().toLowerCase();
@@ -3117,22 +3119,112 @@
       const existing = map[uid];
       const rec = (existing && existing.resetVer === FLAPPY_RESET_VER)
         ? existing
-        : { uid, email, name, best: 0, totalScore: 0, totalMesafe: 0, runs: 0, enUzak: 0, history: [], resetVer: FLAPPY_RESET_VER };
+        : { uid, email, name, best: 0, totalScore: 0, totalMesafe: 0, runs: 0, enUzak: 0, history: [], daily: {}, seenOyunIds: [], seenStartIds: [], resetVer: FLAPPY_RESET_VER };
       rec.name = name;
       if (email) rec.email = email;
       rec.uid = uid;
       rec.resetVer = FLAPPY_RESET_VER;
-      const bestCand = Math.max(score, gameBest);
+      if (!rec.daily || typeof rec.daily !== "object") rec.daily = {};
+      if (!Array.isArray(rec.seenOyunIds)) rec.seenOyunIds = [];
+      if (!Array.isArray(rec.seenStartIds)) rec.seenStartIds = [];
+      map[uid] = rec;
+      return rec;
+    }
+    function sendMeydanToIframe() {
+      const iframe = document.getElementById("limonata-iframe");
+      if (!iframe || !iframe.contentWindow) return;
+      const today = getTurkeyTodayKey();
+      const map = getFlappyScoresMap();
+      const myRec = (map[state.myUid] && map[state.myUid].resetVer === FLAPPY_RESET_VER) ? map[state.myUid] : null;
+      const myDaily = myRec?.daily?.[today] || { usedRuns: 0 };
+      const kalanHak = Math.max(0, LIMONATA_GUNLUK_HAK - (Number(myDaily.usedRuns) || 0));
+      const { uid: paUid, rec: rawPaRec } = resolvePartnerFlappyRec(map);
+      const paRec = (rawPaRec && rawPaRec.resetVer === FLAPPY_RESET_VER) ? rawPaRec : null;
+      const paDaily = paRec?.daily?.[today];
+      let rakip = null;
+      if (paDaily && paDaily.parkurSurum === LIMONATA_PARKUR_SURUM && Number(paDaily.best) > 0) {
+        const paName = paUid && paRec ? resolveLabelByUid(paUid, paRec) : (getMyDisplayName() === "E" ? "M" : "E");
+        rakip = {
+          ad: String(paName || "Rakip").slice(0, 16),
+          skor: Math.max(0, Math.floor(Number(paDaily.best) || 0)),
+          mesafe: Math.max(0, Math.floor(Number(paDaily.mesafe) || 0)),
+          araPuan: (paDaily.araPuan && typeof paDaily.araPuan === "object") ? paDaily.araPuan : {},
+          hayalet: Array.isArray(paDaily.hayalet) ? paDaily.hayalet.slice(0, 1200) : []
+        };
+      }
+      iframe.contentWindow.postMessage({
+        type: "limonata:meydan",
+        tarih: today,
+        tohum: `limonata|${LIMONATA_PARKUR_SURUM}|${today}`,
+        parkurSurum: LIMONATA_PARKUR_SURUM,
+        kalanHak,
+        rakip
+      }, "*");
+    }
+    async function recordLimonataStart({ mod, tarih, oyunId }) {
+      if (!state.myUid || mod !== "yaris") return;
+      const today = getTurkeyTodayKey();
+      const dKey = (typeof tarih === "string" && /^\d{4}-\d{2}-\d{2}$/.test(tarih)) ? tarih : today;
+      if (dKey !== today) return;
+      const rec = ensureMyFlappyRec();
+      const oid = typeof oyunId === "string" ? oyunId.slice(0, 80) : "";
+      if (oid && rec.seenStartIds.includes(oid)) return;
+      if (oid) rec.seenStartIds = [oid, ...rec.seenStartIds].slice(0, 150);
+      const day = rec.daily[dKey] || { best: 0, mesafe: 0, usedRuns: 0, bestAt: 0, araPuan: {}, hayalet: [], parkurSurum: LIMONATA_PARKUR_SURUM };
+      day.usedRuns = Math.min(LIMONATA_GUNLUK_HAK, (Number(day.usedRuns) || 0) + 1);
+      day.parkurSurum = LIMONATA_PARKUR_SURUM;
+      rec.daily[dKey] = day;
+      saveStore();
+      await pushFlappyRecord(state.myUid, rec);
+      if (state.currentTab === "game") renderGameTabScoresOnly();
+    }
+    async function saveLimonataScore(payload) {
+      if (!state.myUid || !payload || typeof payload !== "object") return;
+      const rawScore = Number(payload.skor);
+      const rawDist = Number(payload.mesafe);
+      if (!Number.isFinite(rawScore) || rawScore < 0 || !Number.isFinite(rawDist) || rawDist < 0) return;
+      const pDist = Math.floor(rawDist);
+      const pScore = Math.floor(rawScore) > 0 ? Math.floor(rawScore) : pDist;
+      if (pScore <= 0 && pDist <= 0) return;
+      const seeds = Math.max(0, Math.floor(Number(payload.yem) || 0));
+      const gameBest = Math.max(0, Math.floor(Number(payload.rekor) || 0));
+      const mod = payload.mod === "yaris" ? "yaris" : "serbest";
+      const oid = typeof payload.oyunId === "string" ? payload.oyunId.slice(0, 80) : "";
+      const today = getTurkeyTodayKey();
+      const dKey = (typeof payload.tarih === "string" && /^\d{4}-\d{2}-\d{2}$/.test(payload.tarih)) ? payload.tarih : today;
+
+      const uid = state.myUid;
+      const name = getMyDisplayName();
+      const email = (state.myEmail || state.store.users?.[uid]?.email || "").trim().toLowerCase();
+      const rec = ensureMyFlappyRec();
+      // Tekrar kayıt engeli (aynı oyunId iki kez yazılmaz)
+      if (oid && rec.seenOyunIds.includes(oid)) return;
+      if (oid) rec.seenOyunIds = [oid, ...rec.seenOyunIds].slice(0, 150);
+
+      const bestCand = Math.max(pScore, gameBest);
       if (bestCand > (rec.best || 0)) rec.best = bestCand;
-      if (dist > (rec.enUzak || 0)) rec.enUzak = dist;
-      rec.totalScore = (Math.floor(Number(rec.totalScore) || 0)) + score;
-      rec.totalMesafe = (Math.floor(Number(rec.totalMesafe) || 0)) + dist;
+      if (pDist > (rec.enUzak || 0)) rec.enUzak = pDist;
+      rec.totalScore = (Math.floor(Number(rec.totalScore) || 0)) + pScore;
+      rec.totalMesafe = (Math.floor(Number(rec.totalMesafe) || 0)) + pDist;
       rec.runs = (rec.runs || 0) + 1;
       rec.lastPlayedAt = Date.now();
-      rec.history = [{ score, mesafe: dist, yem: seeds, at: Date.now(), uid, email, name }, ...(rec.history || [])].slice(0, 300);
-      map[uid] = rec;
-      saveStore();
+      rec.history = [{ score: pScore, mesafe: pDist, yem: seeds, mod, tarih: dKey, at: Date.now(), uid, email, name }, ...(rec.history || [])].slice(0, 300);
 
+      if (mod === "yaris" && payload.parkurSurum === LIMONATA_PARKUR_SURUM && dKey === today) {
+        const day = rec.daily[dKey] || { best: 0, mesafe: 0, usedRuns: 1, bestAt: 0, araPuan: {}, hayalet: [], parkurSurum: LIMONATA_PARKUR_SURUM };
+        day.parkurSurum = LIMONATA_PARKUR_SURUM;
+        day.usedRuns = Math.max(1, Math.min(LIMONATA_GUNLUK_HAK, Number(day.usedRuns) || 1));
+        if (pScore > (Number(day.best) || 0) || (pScore === (Number(day.best) || 0) && pDist > (Number(day.mesafe) || 0))) {
+          day.best = pScore;
+          day.mesafe = pDist;
+          day.bestAt = Date.now();
+          day.araPuan = (payload.araPuan && typeof payload.araPuan === "object") ? payload.araPuan : {};
+          day.hayalet = Array.isArray(payload.hayalet) ? payload.hayalet.slice(0, 1200) : [];
+        }
+        rec.daily[dKey] = day;
+      }
+
+      saveStore();
       await pushFlappyRecord(uid, rec);
       if (state.currentTab === "game") renderGameTabScoresOnly();
     }
@@ -3177,7 +3269,44 @@
         paSum.runs ? `${paSum.runs} oyun` : ""
       ].filter(Boolean).join(" · ");
 
+      const todayKey = getTurkeyTodayKey();
+      const myDay = myRec?.daily?.[todayKey] || null;
+      const paDay = paRec?.daily?.[todayKey] || null;
+      const myDayBest = Number(myDay?.best) || 0;
+      const paDayBest = Number(paDay?.best) || 0;
+      const myDayRuns = Math.min(LIMONATA_GUNLUK_HAK, Number(myDay?.usedRuns) || 0);
+      const paDayRuns = Math.min(LIMONATA_GUNLUK_HAK, Number(paDay?.usedRuns) || 0);
+      const todayStatus = (!myDayBest && !paDayBest)
+        ? "Bugünkü yarış henüz oynanmadı"
+        : (!myDayBest || !paDayBest)
+          ? "Rakip bekleniyor"
+          : myDayBest > paDayBest
+            ? `${escapeHTML(myName)} bugün +${(myDayBest - paDayBest).toLocaleString("tr-TR")} önde`
+            : paDayBest > myDayBest
+              ? `${escapeHTML(paName)} bugün +${(paDayBest - myDayBest).toLocaleString("tr-TR")} önde`
+              : "Bugünkü yarışta skorlar eşit";
+
       return `
+        <section class="card">
+          <div class="card-top" style="margin-bottom:8px;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="eyebrow-badge">${ICO.gamepad} Bugün · Günün Yarışı</span>
+            <span class="small-muted" style="font-size:11.5px;">${escapeHTML(todayKey)}</span>
+          </div>
+          <div class="versus-names" style="margin:4px 0 0;">
+            <div class="versus-person me">
+              <div class="n">${escapeHTML(myName)} (Sen)</div>
+              <div class="p">${myDayBest.toLocaleString("tr-TR")}</div>
+              <div class="small-muted" style="font-size:11.5px;margin-top:2px;">${myDayRuns}/${LIMONATA_GUNLUK_HAK} hak${myDay?.mesafe ? ` · ${Number(myDay.mesafe).toLocaleString("tr-TR")} m` : ""}</div>
+            </div>
+            <div class="versus-person pa">
+              <div class="n">${escapeHTML(paName)}</div>
+              <div class="p">${paDayBest.toLocaleString("tr-TR")}</div>
+              <div class="small-muted" style="font-size:11.5px;margin-top:2px;">${paDayRuns}/${LIMONATA_GUNLUK_HAK} hak${paDay?.mesafe ? ` · ${Number(paDay.mesafe).toLocaleString("tr-TR")} m` : ""}</div>
+            </div>
+          </div>
+          <p class="small-muted" style="margin:10px 0 0;text-align:center;">${todayStatus}</p>
+        </section>
+
         <section class="card accent-sky">
           <div class="card-top" style="margin-bottom:8px;align-items:center;gap:6px;flex-wrap:wrap;">
             <span class="eyebrow-badge">${ICO.sparkle} ${escapeHTML(week.title)}</span>
@@ -3286,9 +3415,16 @@
     }
 
     window.addEventListener("message", e => {
+      const iframe = document.getElementById("limonata-iframe");
+      if (!iframe || e.source !== iframe.contentWindow) return;
       const d = e.data;
-      if (d && d.type === "limonata:bitti") {
-        saveLimonataScore({ skor: d.skor, rekor: d.rekor, mesafe: d.mesafe, yem: d.yem });
+      if (!d || typeof d !== "object") return;
+      if (d.type === "limonata:hazir") {
+        sendMeydanToIframe();
+      } else if (d.type === "limonata:basladi") {
+        recordLimonataStart({ mod: d.mod, tarih: d.tarih, oyunId: d.oyunId });
+      } else if (d.type === "limonata:bitti") {
+        saveLimonataScore(d);
       }
     });
     window.addEventListener("focus", () => { if (state.user || state.mode === "demo") syncLocalLimonataStats(); });
