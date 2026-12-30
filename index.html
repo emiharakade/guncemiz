@@ -1597,6 +1597,16 @@
     </div>
   </div>
 
+  <div id="logout-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="logout-modal-title">
+    <div class="modal-card" style="max-width:360px;text-align:center;">
+      <h3 id="logout-modal-title" style="margin:0 0 8px;font-family:var(--font-serif);font-size:22px;">Çıkış yapmak istiyor musun?</h3>
+      <p id="logout-modal-desc" class="small-muted" style="margin:0 0 18px;line-height:1.45;"></p>
+      <div style="display:flex;gap:10px;justify-content:center;">
+        <button type="button" id="btn-logout-cancel" class="btn secondary" style="flex:1;min-height:44px;">Vazgeç</button>
+        <button type="button" id="btn-logout-confirm" class="btn primary" style="flex:1;min-height:44px;">Çıkış yap</button>
+      </div>
+    </div>
+  </div>
   <div id="toast" class="toast"></div>
 
   <script type="module">
@@ -2851,13 +2861,17 @@
       return { uid: state.partnerUid, rec: null };
     }
 
+    function formatLocalDayMonthTR(dateObj) {
+      return `${dateObj.getDate()} ${MONTHS_TR[dateObj.getMonth()]}`;
+    }
+
     function getWeekBoundsByOffset(offset = 0) {
       const now = new Date();
       const day = now.getDay(); // 0=Pazar, 1=Pzt..6=Cmt
       const diffToMonday = day === 0 ? -6 : 1 - day;
       const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday + offset * 7, 0, 0, 0, 0);
       const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6, 23, 59, 59, 999);
-      const label = `${formatDateTR(start, false)} – ${formatDateTR(end, false)}`;
+      const label = `${formatLocalDayMonthTR(start)} – ${formatLocalDayMonthTR(end)}`;
       const title = offset === 0 ? "Bu Hafta" : offset === -1 ? "Geçen Hafta" : "Haftalık Skor";
       return { startMs: start.getTime(), endMs: end.getTime(), label, title };
     }
@@ -2878,7 +2892,7 @@
       });
       const storedTotal = Math.max(0, Math.floor(Number(rec?.totalScore) || 0));
       const best = Math.max(0, Math.floor(Number(rec?.best) || 0));
-      const totalScore = Math.max(storedTotal, histTotal, best);
+      const totalScore = Math.max(storedTotal, histTotal);
       const runs = Math.max(0, Math.floor(Number(rec?.runs) || 0));
       const enUzak = Math.max(0, Math.floor(Number(rec?.enUzak) || 0));
       return { weekTotal, weekRuns, totalScore, best, runs, enUzak };
@@ -2970,11 +2984,16 @@
     function buildScoreCardsHTML() {
       const map = getFlappyScoresMap();
       const myName = getMyDisplayName();
-      const myRec = map[state.myUid] || { uid: state.myUid, email: state.myEmail, name: myName, best: 0, totalScore: 0, runs: 0, enUzak: 0, history: [] };
+      const zeroRec = (uid, name, email = "") => ({ uid, email, name, best: 0, totalScore: 0, runs: 0, enUzak: 0, history: [], resetVer: FLAPPY_RESET_VER });
+      const normalizeRec = (rec, uid, name, email = "") => {
+        if (!rec || rec.resetVer !== FLAPPY_RESET_VER) return zeroRec(uid, name, email);
+        return rec;
+      };
+      const myRec = normalizeRec(map[state.myUid], state.myUid, myName, state.myEmail);
       const { uid: paUid, rec: rawPaRec } = resolvePartnerFlappyRec(map);
       const paFallback = myName === "E" ? "M" : "E";
       const paName = paUid && rawPaRec ? resolveLabelByUid(paUid, rawPaRec) : paFallback;
-      const paRec = rawPaRec || { uid: paUid, name: paName, best: 0, totalScore: 0, runs: 0, enUzak: 0, history: [] };
+      const paRec = normalizeRec(rawPaRec, paUid, paName);
 
       const weekOffset = Math.min(0, Math.floor(Number(state.flappyWeekOffset) || 0));
       state.flappyWeekOffset = weekOffset;
@@ -3005,9 +3024,9 @@
           <div class="card-top" style="margin-bottom:8px;align-items:center;gap:6px;flex-wrap:wrap;">
             <span class="eyebrow-badge">${ICO.sparkle} ${escapeHTML(week.title)}</span>
             <div style="display:inline-flex;align-items:center;gap:6px;">
-              <button type="button" id="btn-week-prev" class="icon-btn" style="width:30px;height:30px;border-radius:10px;" aria-label="Önceki hafta">${ICO.chevL}</button>
+              <button type="button" id="btn-week-prev" class="icon-btn" style="width:36px;height:36px;border-radius:12px;" aria-label="Önceki hafta">${ICO.chevL}</button>
               <span class="small-muted" style="font-size:11.5px;min-width:96px;text-align:center;">${escapeHTML(week.label)}</span>
-              <button type="button" id="btn-week-next" class="icon-btn" style="width:30px;height:30px;border-radius:10px;${weekOffset === 0 ? "opacity:.35;cursor:default;" : ""}" aria-label="Sonraki hafta" ${weekOffset === 0 ? "disabled" : ""}>${ICO.chevR}</button>
+              <button type="button" id="btn-week-next" class="icon-btn" style="width:36px;height:36px;border-radius:12px;${weekOffset === 0 ? "opacity:.35;cursor:default;" : ""}" aria-label="Sonraki hafta" ${weekOffset === 0 ? "disabled" : ""}>${ICO.chevR}</button>
             </div>
           </div>
           <div class="versus-names" style="margin:4px 0 0;">
@@ -3461,6 +3480,7 @@
           }
         });
         saveStore();
+        updateAccountChipUI();
         syncLocalLimonataStats();
         if (state.currentTab === "game") renderGameTabScoresOnly();
       }, err => {
@@ -3533,7 +3553,29 @@
         }
       };
 
-      document.getElementById("btn-logout").onclick = () => authMod.signOut(state.auth);
+      const logoutModal = document.getElementById("logout-modal");
+      const logoutDesc = document.getElementById("logout-modal-desc");
+      const closeLogoutModal = () => logoutModal?.classList.add("hidden");
+      document.getElementById("btn-logout").onclick = () => {
+        if (!logoutModal) {
+          if (confirm("Çıkış yapmak istediğinize emin misiniz?")) authMod.signOut(state.auth);
+          return;
+        }
+        const label = getMyDisplayName();
+        const email = state.myEmail || "";
+        if (logoutDesc) {
+          logoutDesc.textContent = email
+            ? `Şu an ${label} (${email}) hesabıyla giriş yaptın. Çıkış yapıp giriş ekranına dönmek istediğine emin misin?`
+            : `Şu an ${label} hesabıyla giriş yaptın. Çıkış yapmak istediğine emin misin?`;
+        }
+        logoutModal.classList.remove("hidden");
+      };
+      document.getElementById("btn-logout-cancel")?.addEventListener("click", closeLogoutModal);
+      logoutModal?.addEventListener("click", e => { if (e.target === logoutModal) closeLogoutModal(); });
+      document.getElementById("btn-logout-confirm")?.addEventListener("click", async () => {
+        closeLogoutModal();
+        await authMod.signOut(state.auth);
+      });
 
       authMod.onAuthStateChanged(state.auth, async user => {
         clearDayListeners();
