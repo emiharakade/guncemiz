@@ -2896,50 +2896,45 @@
       }
     }
 
+    const FLAPPY_RESET_VER = "2026-12-30-fresh-1";
     async function syncLocalLimonataStats() {
-      let localGame = null;
-      try {
-        const raw = localStorage.getItem("limonata-oyunu");
-        if (raw) localGame = JSON.parse(raw);
-      } catch (e) { return; }
-      if (!localGame || typeof localGame !== "object") return;
-
-      const localBest = Math.floor(Number(localGame.rekor) || 0);
-      const localRuns = Math.floor(Number(localGame.oyun) || 0);
-      const localDist = Math.floor(Number(localGame.enUzak) || 0);
-      if (localBest <= 0 && localDist <= 0) return;
-
       const uid = state.myUid;
-      if (!uid || uid === "demo-me") return;
-      const name = getMyDisplayName();
-      const email = state.myEmail || state.store.users?.[uid]?.email || "";
+      if (!uid || uid === "demo-me" || uid === "demo-partner") return;
+      const email = (state.myEmail || state.store.users?.[uid]?.email || "").trim().toLowerCase();
+      if (!email) return;
       const map = getFlappyScoresMap();
-      const rec = map[uid] || { uid, email, name, best: 0, totalScore: 0, runs: 0, enUzak: 0, history: [] };
-      let changed = false;
+      const existing = map[uid];
+      // Bu seferlik her iki hesabın eski karışmış geçmişini bir kez sıfırla; sonrasında yeni oyunlar normal birikir.
+      if (existing && existing.resetVer === FLAPPY_RESET_VER) return;
+      const lsKey = `guncemiz_flappy_reset_${uid}`;
+      try { if (localStorage.getItem(lsKey) === FLAPPY_RESET_VER) return; } catch (e) {}
 
-      if (rec.name !== name) { rec.name = name; changed = true; }
-      if (email && rec.email !== email) { rec.email = email; changed = true; }
-      if (rec.uid !== uid) { rec.uid = uid; changed = true; }
-      if (localBest > (rec.best || 0)) {
-        rec.best = localBest;
-        rec.lastPlayedAt = Date.now();
-        changed = true;
+      const fresh = {
+        uid,
+        email,
+        name: getMyDisplayName(),
+        best: 0,
+        totalScore: 0,
+        runs: 0,
+        enUzak: 0,
+        history: [],
+        resetVer: FLAPPY_RESET_VER,
+        lastPlayedAt: 0
+      };
+      map[uid] = fresh;
+      saveStore();
+      try { localStorage.setItem(lsKey, FLAPPY_RESET_VER); } catch (e) {}
+      if (state.mode === "firebase" && state.db && state.user && navigator.onLine) {
+        try {
+          const { doc, setDoc } = state.fb;
+          await setDoc(doc(state.db, "meta", `flappy_${uid}`), fresh, { merge: false });
+          state.flappySyncError = "";
+        } catch (e) {
+          console.error("Skor sıfırlama hatası:", e);
+          state.flappySyncError = `Sıfırlama buluta yazılamadı (${e?.code || "bağlantı/izin hatası"}).`;
+        }
       }
-      if (localDist > (rec.enUzak || 0)) {
-        rec.enUzak = localDist;
-        changed = true;
-      }
-      if (localRuns > (rec.runs || 0) && localBest > 0) {
-        rec.runs = localRuns;
-        changed = true;
-      }
-
-      if (changed) {
-        map[uid] = rec;
-        saveStore();
-        await pushFlappyRecord(uid, rec);
-        if (state.currentTab === "game") renderGameTabScoresOnly();
-      }
+      if (state.currentTab === "game") renderGameTabScoresOnly();
     }
 
     async function saveLimonataScore({ skor, rekor = 0, mesafe = 0, yem = 0 }) {
@@ -2957,6 +2952,7 @@
       rec.name = name;
       if (email) rec.email = email;
       rec.uid = uid;
+      rec.resetVer = FLAPPY_RESET_VER;
       const bestCand = Math.max(score, gameBest);
       if (bestCand > (rec.best || 0)) rec.best = bestCand;
       if (dist > (rec.enUzak || 0)) rec.enUzak = dist;
