@@ -1561,7 +1561,7 @@ const UNVAN = [[0, 'Yumurtadan Yeni Çıktı'], [800, 'Acemi Kanat'], [2500, 'Ba
 let sonuc = null;
 function bitir() {
   durum = 'bitis';
-  const p = floor(S.puan), mesafe = floor(k.x / 50), yeni = !TEST && p > kayit.rekor;
+  const mesafe = max(0, floor(k.x / 50)), p = floor(S.puan) + mesafe, yeni = !TEST && p > kayit.rekor;
   if (!TEST) {
     if (yeni) kayit.rekor = p;
     if (mesafe > (kayit.enUzak || 0)) kayit.enUzak = mesafe;
