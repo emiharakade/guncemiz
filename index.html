@@ -1325,6 +1325,100 @@
       max-width: 280px;
       width: 100%;
     }
+    .account-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 10px 0 4px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 2px 8px rgba(54, 38, 29, 0.06);
+      max-width: 170px;
+    }
+    .account-chip .av {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-serif);
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff;
+      background: var(--sky-deep);
+      flex-shrink: 0;
+    }
+    .account-chip .av.m {
+      background: #B86F5E;
+    }
+    .account-chip .ac-email {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+    @media (max-width: 430px) {
+      .account-chip { padding: 0 8px 0 4px; }
+      .account-chip .ac-email { display: none; }
+    }
+    .history-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .history-filter {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 999px;
+      background: var(--bg-soft, rgba(74,52,39,0.06));
+      border: 1px solid var(--border);
+      gap: 2px;
+    }
+    .history-filter button {
+      border: 0;
+      background: transparent;
+      color: var(--ink-muted);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      min-width: 34px;
+    }
+    .history-filter button.active {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+    .history-summary {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      flex-wrap: wrap;
+    }
+    .history-pill {
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(74, 124, 165, 0.1);
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .history-pill.m {
+      background: rgba(184, 111, 94, 0.13);
+    }
     .game-history-row {
       display: flex;
       align-items: center;
@@ -1411,6 +1505,11 @@
         </div>
       </div>
       <div class="top-actions">
+        <div id="active-account-chip" class="account-chip hidden" title="">
+          <span class="av" id="active-account-av">E</span>
+          <span id="active-account-name">E</span>
+          <span class="ac-email" id="active-account-email"></span>
+        </div>
         <button id="btn-demo-switch" class="pill-switch-btn hidden" title="Demo görünümünü değiştir">E</button>
         <button id="btn-theme" class="icon-btn" title="Temayı değiştir" aria-label="Temayı değiştir"></button>
         <button id="btn-logout" class="icon-btn hidden" title="Çıkış yap" aria-label="Çıkış yap">
@@ -1659,7 +1758,8 @@
       fb: null,
       unsubs: [],
       syncState: isFirebaseConfigured() ? "syncing" : "demo",
-      flappySyncError: ""
+      flappySyncError: "",
+      gameHistoryFilter: "all"
     };
 
     if (!state.store.seasons.some(s => s.id === SEASON_1_DATA.id)) {
@@ -1770,15 +1870,68 @@
       }
       return fallback;
     }
+    function resolveLabelByUid(uid, rec = null) {
+      const u = state.store.users?.[uid];
+      const email = (u?.email || rec?.email || (uid === state.myUid ? state.myEmail : "") || "").trim().toLowerCase();
+      if (email) {
+        const mapped = lookupPartnerLabel(email, "");
+        if (mapped) return mapped;
+      }
+      if (rec?.name === "E" || rec?.name === "M") return rec.name;
+      if (uid === "demo-me") return "E";
+      if (uid === "demo-partner") return "M";
+      if (uid === state.myUid) {
+        const other = resolvePartnerFallbackLabel();
+        return other === "E" ? "M" : "E";
+      }
+      return getMyDisplayName() === "E" ? "M" : "E";
+    }
+    function resolvePartnerFallbackLabel() {
+      const p = state.store.users?.[state.partnerUid];
+      if (p?.email) {
+        const mapped = lookupPartnerLabel(p.email, "");
+        if (mapped) return mapped;
+      }
+      return "";
+    }
     function getPartnerDisplayName() {
       const p = state.store.users[state.partnerUid];
-      if (!p) return "M";
-      return lookupPartnerLabel(p.email, p.displayName || "M");
+      const my = getMyDisplayName();
+      const fallback = my === "E" ? "M" : "E";
+      if (!p) return fallback;
+      return lookupPartnerLabel(p.email, p.displayName || fallback);
     }
     function getMyDisplayName() {
       const m = state.store.users[state.myUid];
-      if (!m) return "E";
-      return lookupPartnerLabel(m.email, m.displayName || "E");
+      const email = (m?.email || state.myEmail || "").trim().toLowerCase();
+      if (email) {
+        const mapped = lookupPartnerLabel(email, "");
+        if (mapped) return mapped;
+      }
+      if (state.myUid === "demo-partner") return "M";
+      if (m?.displayName) return m.displayName;
+      return "E";
+    }
+    function updateAccountChipUI() {
+      const chip = document.getElementById("active-account-chip");
+      if (!chip) return;
+      if (!state.user && state.mode !== "demo") {
+        chip.classList.add("hidden");
+        return;
+      }
+      const label = getMyDisplayName();
+      const email = state.myEmail || state.store.users?.[state.myUid]?.email || (state.mode === "demo" ? "Demo" : "");
+      const av = document.getElementById("active-account-av");
+      const nm = document.getElementById("active-account-name");
+      const em = document.getElementById("active-account-email");
+      if (av) {
+        av.textContent = label.slice(0, 1).toUpperCase();
+        av.classList.toggle("m", label.toUpperCase() === "M");
+      }
+      if (nm) nm.textContent = label;
+      if (em) em.textContent = email.includes("@") ? email.split("@")[0] : email;
+      chip.title = email ? `Açık hesap: ${label} (${email})` : `Açık hesap: ${label}`;
+      chip.classList.remove("hidden");
     }
     function genitive(name) {
       const n = String(name || "").trim();
@@ -2157,6 +2310,7 @@
        7. EKRAN ÇİZİMLERİ (Bugün · Yuvamız · Takvim · Arşiv)
        ========================================================================= */
     function renderAll() {
+      updateAccountChipUI();
       updateSyncUI();
       renderStatusBanner();
       renderTodayTab();
@@ -2732,11 +2886,13 @@
       const uid = state.myUid;
       if (!uid || uid === "demo-me") return;
       const name = getMyDisplayName();
+      const email = state.myEmail || state.store.users?.[uid]?.email || "";
       const map = getFlappyScoresMap();
-      const rec = map[uid] || { uid, name, best: 0, runs: 0, enUzak: 0, history: [] };
+      const rec = map[uid] || { uid, email, name, best: 0, runs: 0, enUzak: 0, history: [] };
       let changed = false;
 
       if (rec.name !== name) { rec.name = name; changed = true; }
+      if (email && rec.email !== email) { rec.email = email; changed = true; }
       if (rec.uid !== uid) { rec.uid = uid; changed = true; }
       if (localBest > (rec.best || 0)) {
         rec.best = localBest;
@@ -2770,16 +2926,18 @@
 
       const uid = state.myUid;
       const name = getMyDisplayName();
+      const email = state.myEmail || state.store.users?.[uid]?.email || "";
       const map = getFlappyScoresMap();
-      const rec = map[uid] || { uid, name, best: 0, runs: 0, enUzak: 0, history: [] };
+      const rec = map[uid] || { uid, email, name, best: 0, runs: 0, enUzak: 0, history: [] };
       rec.name = name;
+      if (email) rec.email = email;
       rec.uid = uid;
       const bestCand = Math.max(score, gameBest);
       if (bestCand > (rec.best || 0)) rec.best = bestCand;
       if (dist > (rec.enUzak || 0)) rec.enUzak = dist;
       rec.runs = (rec.runs || 0) + 1;
       rec.lastPlayedAt = Date.now();
-      rec.history = [{ score, mesafe: dist, yem: seeds, at: Date.now(), name }, ...(rec.history || [])].slice(0, 25);
+      rec.history = [{ score, mesafe: dist, yem: seeds, at: Date.now(), uid, email, name }, ...(rec.history || [])].slice(0, 25);
       map[uid] = rec;
       saveStore();
 
@@ -2790,28 +2948,44 @@
     function buildScoreCardsHTML() {
       const map = getFlappyScoresMap();
       const myName = getMyDisplayName();
-      const paName = getPartnerDisplayName();
-      const myRec = map[state.myUid] || { name: myName, best: 0, runs: 0, enUzak: 0, history: [] };
+      const myRec = map[state.myUid] || { uid: state.myUid, email: state.myEmail, name: myName, best: 0, runs: 0, enUzak: 0, history: [] };
       const { uid: paUid, rec: rawPaRec } = resolvePartnerFlappyRec(map);
-      const paRec = rawPaRec || { name: paName, best: 0, runs: 0, enUzak: 0, history: [] };
+      const paName = paUid ? resolveLabelByUid(paUid, rawPaRec) : getPartnerDisplayName();
+      const paRec = rawPaRec || { uid: paUid, name: paName, best: 0, runs: 0, enUzak: 0, history: [] };
 
       const combined = [];
-      const seenKeys = new Set([state.myUid, paUid].filter(Boolean));
-      const appendHistory = (rec, fallbackName) => {
-        const who = rec?.name || fallbackName;
-        (rec?.history || []).forEach(x => {
-          combined.push({ ...x, who: x.name || who });
+      const seenKeys = new Set();
+      const appendHistory = (uidKey, rec) => {
+        if (!rec || !uidKey || seenKeys.has(uidKey)) return;
+        seenKeys.add(uidKey);
+        const ownerLabel = resolveLabelByUid(uidKey, rec);
+        (rec.history || []).forEach(x => {
+          combined.push({
+            score: Number(x.score || 0),
+            mesafe: Number(x.mesafe || 0),
+            yem: Number(x.yem || 0),
+            at: Number(x.at || 0),
+            who: ownerLabel
+          });
         });
       };
-      appendHistory(myRec, myName);
-      appendHistory(paRec, paName);
+
+      appendHistory(state.myUid, myRec);
+      if (paUid) appendHistory(paUid, paRec);
       Object.keys(map).forEach(k => {
-        if (!seenKeys.has(k) && k !== "demo-me" && k !== "demo-partner" && map[k]) {
-          appendHistory(map[k], map[k].name || "?");
-        }
+        if (k !== "demo-me" && k !== "demo-partner" && map[k]) appendHistory(k, map[k]);
       });
-      combined.sort((a, b) => (b.at || 0) - (a.at || 0));
-      const shownHistory = combined.slice(0, 20);
+
+      combined.sort((a, b) => b.at - a.at);
+      const countE = combined.filter(x => x.who === "E").length;
+      const countM = combined.filter(x => x.who === "M").length;
+      const maxScore = combined.reduce((m, x) => Math.max(m, x.score), 0);
+
+      const filter = state.gameHistoryFilter || "all";
+      const filtered = (filter === "E" || filter === "M")
+        ? combined.filter(x => x.who === filter)
+        : combined;
+      const shownHistory = filtered.slice(0, 20);
 
       const myMeta = [
         myRec.runs ? `${myRec.runs} oyun` : "",
@@ -2829,12 +3003,12 @@
           </div>
           <div class="versus-names" style="margin:4px 0 0;">
             <div class="versus-person me">
-              <div class="n">${escapeHTML(myName)} (En iyi)</div>
+              <div class="n">${escapeHTML(myName)} (Sen · En iyi)</div>
               <div class="p">${(myRec.best || 0).toLocaleString("tr-TR")}</div>
               ${myMeta ? `<div class="small-muted" style="font-size:11.5px;margin-top:2px;">${escapeHTML(myMeta)}</div>` : ""}
             </div>
             <div class="versus-person pa">
-              <div class="n">${escapeHTML(paRec.name || paName)} (En iyi)</div>
+              <div class="n">${escapeHTML(paName)} (En iyi)</div>
               <div class="p">${(paRec.best || 0).toLocaleString("tr-TR")}</div>
               ${paMeta ? `<div class="small-muted" style="font-size:11.5px;margin-top:2px;">${escapeHTML(paMeta)}</div>` : ""}
             </div>
@@ -2843,24 +3017,48 @@
         </section>
 
         <section class="card">
-          <h3 style="margin:0 0 10px;font-family:var(--font-serif);font-size:19px;">Oynama Geçmişi</h3>
-          ${shownHistory.length ? shownHistory.map(item => `
-            <div class="game-history-row">
-              <span class="game-history-who">
-                <span class="game-who-badge ${item.who === "M" ? "m" : ""}">${escapeHTML(String(item.who || "?").slice(0,1))}</span>
-                <span>${escapeHTML(item.who || "?")}</span>
-              </span>
-              <span class="small-muted">${item.mesafe ? `${item.mesafe} m · ` : ""}${item.yem ? `${item.yem} yem · ` : ""}${formatShortTimeTR(item.at)}</span>
-              <strong style="font-family:var(--font-serif);font-size:18px;color:var(--sky-deep);">${Number(item.score || 0).toLocaleString("tr-TR")}</strong>
+          <div class="history-head">
+            <h3 style="margin:0;font-family:var(--font-serif);font-size:19px;">Oynama Geçmişi</h3>
+            <div class="history-filter" role="tablist" aria-label="Geçmiş filtresi">
+              <button type="button" data-hfilter="all" class="${filter === "all" ? "active" : ""}">Tümü</button>
+              <button type="button" data-hfilter="E" class="${filter === "E" ? "active" : ""}">E</button>
+              <button type="button" data-hfilter="M" class="${filter === "M" ? "active" : ""}">M</button>
             </div>
-          `).join("") : `<p class="small-muted" style="margin:0;">Henüz kayıtlı oyun yok. Limonata ile ilk uçuşu sen yap!</p>`}
+          </div>
+          <div class="history-summary">
+            <span class="history-pill">E: ${countE} kayıt</span>
+            <span class="history-pill m">M: ${countM} kayıt</span>
+          </div>
+          ${shownHistory.length ? shownHistory.map(item => `
+            <div class="game-history-row" style="align-items:center;gap:10px;">
+              <span class="game-history-who" style="min-width:110px;">
+                <span class="game-who-badge ${item.who === "M" ? "m" : ""}" style="${item.who === "M" ? "background:#B86F5E;color:#fff;" : ""}">${escapeHTML(String(item.who || "?").slice(0,1))}</span>
+                <span style="display:flex;flex-direction:column;line-height:1.2;">
+                  <strong style="font-size:13px;">${escapeHTML(item.who || "?")}</strong>
+                  <span class="small-muted" style="font-size:11px;">${escapeHTML(formatShortTimeTR(item.at))}</span>
+                </span>
+              </span>
+              <span class="small-muted" style="flex:1;text-align:center;font-size:11.5px;">${item.mesafe ? `${item.mesafe} m` : ""}${item.mesafe && item.yem ? " · " : ""}${item.yem ? `${item.yem} yem` : ""}</span>
+              <span style="text-align:right;white-space:nowrap;">
+                ${maxScore > 0 && item.score === maxScore ? `<span style="display:block;font-size:9.5px;font-weight:700;color:var(--sky-deep);text-transform:uppercase;letter-spacing:.04em;">En yüksek</span>` : ""}
+                <strong style="font-family:var(--font-serif);font-size:18px;color:var(--sky-deep);">${item.score.toLocaleString("tr-TR")}</strong>
+              </span>
+            </div>
+          `).join("") : `<p class="small-muted" style="margin:0;">${filter === "all" ? "Henüz kayıtlı oyun yok. Limonata ile ilk uçuşu sen yap!" : `${filter} için henüz kayıtlı oyun yok.`}</p>`}
         </section>
       `;
     }
 
     function renderGameTabScoresOnly() {
       const el = document.getElementById("limonata-scores-wrap");
-      if (el) el.innerHTML = buildScoreCardsHTML();
+      if (!el) return;
+      el.innerHTML = buildScoreCardsHTML();
+      el.querySelectorAll("[data-hfilter]").forEach(btn => {
+        btn.onclick = () => {
+          state.gameHistoryFilter = btn.dataset.hfilter;
+          renderGameTabScoresOnly();
+        };
+      });
     }
 
     function renderGameTab() {
@@ -2892,8 +3090,9 @@
           </a>
         </section>
 
-        <div id="limonata-scores-wrap" style="margin-top:16px;">${buildScoreCardsHTML()}</div>
+        <div id="limonata-scores-wrap" style="margin-top:16px;"></div>
       `;
+      renderGameTabScoresOnly();
     }
 
     window.addEventListener("message", e => {
@@ -3340,6 +3539,7 @@
           state.user = null;
           appShell.classList.add("hidden");
           loginScreen.classList.remove("hidden");
+          updateAccountChipUI();
           return;
         }
         const email = (user.email || "").trim().toLowerCase();
@@ -3365,6 +3565,7 @@
         loginScreen.classList.add("hidden");
         appShell.classList.remove("hidden");
         document.getElementById("btn-logout").classList.remove("hidden");
+        updateAccountChipUI();
 
         state.selectedDay = getInitialDayForSeason(getActiveSeason());
         renderAll();
