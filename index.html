@@ -31,6 +31,8 @@
     window.APP_CONFIG = {
       appTitle: "Güncemiz",
       season1StartDate: "2027-01-01",
+      // Bu tarihten sonraki soru ve görevler kilitli kalır. (Ör: Şubat açılınca "2027-02-28" veya kilidi tamamen kaldırmak için null yapın.)
+      maxUnlockedDate: "2027-01-31",
 
       // SADECE bu iki Gmail adresi giriş yapıp verileri görebilir / yazabilir.
       allowedEmails: [
@@ -1041,8 +1043,8 @@
     }
     .bottom-nav-inner {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 4px;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 3px;
     }
     .tab-btn {
       border: none;
@@ -1158,6 +1160,162 @@
     }
     [data-theme="dark"] code { color: var(--sky); }
 
+
+    /* Motto (Bizim aklımız da kalbimiz de bir) */
+    .motto-line {
+      text-align: center;
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 14.5px;
+      color: var(--ink-secondary);
+      letter-spacing: 0.01em;
+      margin: -6px 0 14px;
+      opacity: 0.92;
+    }
+    .motto-line span {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .motto-line span::before,
+    .motto-line span::after {
+      content: "";
+      width: 18px;
+      height: 1px;
+      background: var(--border-strong);
+      display: inline-block;
+    }
+
+    /* Kilitli Gün Kartı */
+    .locked-day-card {
+      text-align: center;
+      padding: 36px 22px;
+      background: linear-gradient(180deg, var(--surface) 0%, var(--surface-soft) 100%);
+    }
+    .locked-day-badge {
+      width: 56px;
+      height: 56px;
+      border-radius: 18px;
+      background: var(--sky-soft);
+      border: 1px solid var(--sky-border);
+      color: var(--sky-deep);
+      display: grid;
+      place-items: center;
+      margin: 0 auto 14px;
+    }
+    .cal-day.locked {
+      background: var(--surface-soft);
+      border-color: var(--border);
+      color: var(--ink-muted);
+      opacity: 0.58;
+      cursor: not-allowed;
+    }
+    .cal-day.locked:hover { border-color: var(--border); }
+
+    /* Flappy Oyun Alanı */
+    .game-wrap {
+      border-radius: var(--r-xl);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      box-shadow: var(--shadow-md);
+      margin-bottom: 16px;
+    }
+    .game-canvas-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 5;
+      max-height: 460px;
+      background: linear-gradient(180deg, #B5D5EE 0%, #DCEBF7 62%, #F6EFE3 100%);
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    [data-theme="dark"] .game-canvas-box {
+      background: linear-gradient(180deg, #162430 0%, #243746 65%, #3A2D25 100%);
+    }
+    #flappy-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: pointer;
+    }
+    .game-hud-score {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-family: var(--font-serif);
+      font-size: 38px;
+      font-weight: 600;
+      color: #36261D;
+      text-shadow: 0 2px 10px rgba(255, 253, 249, 0.85);
+      pointer-events: none;
+      line-height: 1;
+    }
+    [data-theme="dark"] .game-hud-score {
+      color: #F5EEE3;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+    }
+    .game-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      text-align: center;
+      background: rgba(246, 240, 229, 0.42);
+      backdrop-filter: blur(3px);
+    }
+    [data-theme="dark"] .game-overlay {
+      background: rgba(23, 18, 15, 0.48);
+    }
+    .game-overlay-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 22px 24px;
+      box-shadow: var(--shadow-md);
+      max-width: 280px;
+      width: 100%;
+    }
+    .game-history-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      margin-bottom: 7px;
+      font-size: 13.5px;
+    }
+    .game-history-who {
+      font-weight: 700;
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .game-who-badge {
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--espresso);
+      color: #FFFDF9;
+    }
+    .game-who-badge.m {
+      background: var(--sky-deep);
+      color: #FFFFFF;
+    }
+    [data-theme="dark"] .game-who-badge { color: #18120F; }
+
     /* Sekme geçiş yumuşaklığı */
     main:not(.hidden) { animation: fadeSlide 0.22s ease; }
     @keyframes fadeSlide {
@@ -1178,6 +1336,7 @@
         </svg>
       </div>
       <h1 id="login-title">Güncemiz</h1>
+      <div class="motto-line" style="margin:6px 0 12px;"><span>Bizim aklımız da kalbimiz de bir</span></div>
       <p>Sadece ikimize özel, birbirimizin yazdıklarını açmadan göremediğimiz ortak anı ve keşif defterimiz.</p>
       <div id="login-error" class="notice-bar warm hidden" style="text-align:left;"></div>
       <button id="btn-google-login" class="btn btn-espresso btn-block" style="margin-bottom:12px;">
@@ -1216,10 +1375,12 @@
       </div>
     </header>
 
+    <div class="motto-line"><span>Bizim aklımız da kalbimiz de bir</span></div>
     <div id="status-banner" class="notice-bar hidden"></div>
 
     <main id="tab-today"></main>
     <main id="tab-forest" class="hidden"></main>
+    <main id="tab-game" class="hidden"></main>
     <main id="tab-calendar" class="hidden"></main>
     <main id="tab-settings" class="hidden"></main>
 
@@ -1233,6 +1394,10 @@
         <button class="tab-btn" data-tab="forest">
           <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-9"/><path d="M12 13C7.5 13 4 9.5 4 5c4.5 0 8 3.5 8 8Z"/><path d="M12 11c4.5 0 8-3.5 8-8-4.5 0-8 3.5-8 8Z"/></svg>
           <span>Yuvamız</span>
+        </button>
+        <button class="tab-btn" data-tab="game">
+          <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="4"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="15.5" cy="11" r=".6" fill="currentColor"/><circle cx="17.5" cy="13" r=".6" fill="currentColor"/></svg>
+          <span>Oyun</span>
         </button>
         <button class="tab-btn" data-tab="calendar">
           <svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
@@ -1511,6 +1676,12 @@
       if (diff < 0) return 1;
       if (diff >= season.days.length) return season.days.length;
       return diff + 1;
+    }
+    function isDayLocked(season, dayNum) {
+      const maxDate = window.APP_CONFIG?.maxUnlockedDate;
+      if (!maxDate) return false;
+      const ymd = addDays(season.startDate, dayNum - 1).toISOString().slice(0, 10);
+      return ymd > maxDate;
     }
     function getWeekNum(dayNum) { return Math.ceil(dayNum / 7); }
     function getWeekGameRecord(seasonId, weekNum, uid) {
@@ -1942,6 +2113,7 @@
       renderStatusBanner();
       renderTodayTab();
       renderForestTab();
+      renderGameTab();
       renderCalendarTab();
       renderSettingsTab();
     }
@@ -1976,6 +2148,8 @@
       state.selectedDay = d;
       const dayData = season.days[d - 1];
       const dateObj = addDays(season.startDate, d - 1);
+      const dayLocked = isDayLocked(season, d);
+      const nextLocked = d >= season.days.length || isDayLocked(season, d + 1);
       const myName = getMyDisplayName();
       const partnerName = getPartnerDisplayName();
 
@@ -2017,7 +2191,7 @@
               <div class="hero-date">${formatDayMonth(dateObj)}</div>
               <div class="hero-sub">${d}. Gün · ${escapeHTML(season.title.split("·")[0].trim())}</div>
             </div>
-            <button class="nav-circle" id="btn-next-day" ${d >= season.days.length ? "disabled" : ""} aria-label="Sonraki gün">${ICO.chevR}</button>
+            <button class="nav-circle" id="btn-next-day" ${nextLocked ? "disabled" : ""} aria-label="Sonraki gün">${ICO.chevR}</button>
           </div>
           <div class="hero-status-row">
             <span class="mini-status ${qUnlocked ? "done" : myQDone ? "warm-done" : ""}">
@@ -2041,6 +2215,23 @@
           </button>
         </div>
       `;
+
+      if (dayLocked) {
+        html += `
+        <section class="card locked-day-card">
+          <div class="locked-day-badge">${ICO.lock}</div>
+          <h2 class="prompt-title md" style="margin-bottom:6px;">Bu gün henüz kilitli</h2>
+          <p class="small-muted" style="max-width:340px;margin:0 auto 16px;">Ocak ayından sonraki sorular, görevler ve içerikler zamanı gelene kadar gizli tutuluyor.</p>
+          <button class="btn btn-espresso" id="btn-back-to-unlocked">Ocak Ayına Dön</button>
+        </section>`;
+        root.innerHTML = html;
+        root.querySelector("#btn-prev-day").onclick = () => { state.selectedDay--; renderTodayTab(); };
+        root.querySelector("#btn-next-day").onclick = () => { if (!nextLocked) { state.selectedDay++; renderTodayTab(); } };
+        root.querySelector("#seg-apart").onclick = () => { state.panelMode = "apart"; renderTodayTab(); };
+        root.querySelector("#seg-together").onclick = () => { state.panelMode = "together"; renderTodayTab(); };
+        root.querySelector("#btn-back-to-unlocked").onclick = () => { state.selectedDay = 1; renderTodayTab(); };
+        return;
+      }
 
       if (state.panelMode === "apart") {
         // 1. GİRİŞ: GÜNÜN SORUSU
@@ -2424,6 +2615,292 @@
       };
     }
 
+
+    /* =========================================================================
+       7B. FLAPPY OYUN SEKMESİ (Skorlar Yerel + Firestore meta/flappy_{uid})
+       ========================================================================= */
+    const flappy = {
+      raf: null,
+      running: false,
+      gameOver: false,
+      score: 0,
+      birdY: 180,
+      birdV: 0,
+      pipes: [],
+      frame: 0,
+      w: 360,
+      h: 450,
+      lastSavedAt: 0
+    };
+
+    function getFlappyScoresMap() {
+      state.store.flappy = state.store.flappy || {};
+      return state.store.flappy;
+    }
+
+    async function saveFlappyScore(score) {
+      if (score <= 0) return;
+      const uid = state.myUid;
+      const name = getMyDisplayName();
+      const map = getFlappyScoresMap();
+      const rec = map[uid] || { uid, name, best: 0, history: [] };
+      rec.name = name;
+      rec.uid = uid;
+      if (score > (rec.best || 0)) rec.best = score;
+      rec.history = [{ score, at: Date.now(), name }, ...(rec.history || [])].slice(0, 15);
+      map[uid] = rec;
+      saveStore();
+
+      if (state.mode === "firebase" && state.db && state.user && navigator.onLine) {
+        try {
+          const { doc, setDoc } = state.fb;
+          await setDoc(doc(state.db, "meta", `flappy_${uid}`), rec, { merge: true });
+        } catch (e) { console.error("Flappy skor kaydetme hatası:", e); }
+      }
+    }
+
+    function stopFlappyLoop() {
+      if (flappy.raf) { cancelAnimationFrame(flappy.raf); flappy.raf = null; }
+      flappy.running = false;
+    }
+
+    function renderGameTab() {
+      const root = document.getElementById("tab-game");
+      if (!root) return;
+      const map = getFlappyScoresMap();
+      const myRec = map[state.myUid] || { name: getMyDisplayName(), best: 0, history: [] };
+      const paRec = map[state.partnerUid] || { name: getPartnerDisplayName(), best: 0, history: [] };
+      const myName = getMyDisplayName();
+      const paName = getPartnerDisplayName();
+
+      const combined = [
+        ...(myRec.history || []).map(x => ({ ...x, who: myName })),
+        ...(paRec.history || []).map(x => ({ ...x, who: paName }))
+      ].sort((a, b) => b.at - a.at).slice(0, 10);
+
+      root.innerHTML = `
+        <div style="margin-bottom:14px;">
+          <div class="hero-eyebrow" style="margin-bottom:2px;">Birlikte Mola</div>
+          <h2 style="margin:0;font-family:var(--font-serif);font-size:24px;font-weight:600;">Küçük Kuş</h2>
+        </div>
+
+        <section class="game-wrap">
+          <div class="game-canvas-box" id="flappy-box">
+            <canvas id="flappy-canvas"></canvas>
+            <div class="game-hud-score" id="flappy-hud">${flappy.score}</div>
+            <div class="game-overlay" id="flappy-overlay">
+              <div class="game-overlay-card">
+                <div class="eyebrow-badge" style="margin-bottom:10px;">${flappy.gameOver ? "Oyun Bitti" : "Hazır mısın?"}</div>
+                <div style="font-family:var(--font-serif);font-size:26px;font-weight:600;margin-bottom:4px;">
+                  ${flappy.gameOver ? `Skor: ${flappy.score}` : "Dokun & Uç"}
+                </div>
+                <p class="small-muted" style="margin:0 0 16px;">
+                  ${flappy.gameOver
+                    ? `En iyi skorun: <strong>${myRec.best || 0}</strong>`
+                    : "Ekrana dokunarak veya Boşluk tuşuyla kuşu sütunların arasından geçir."}
+                </p>
+                <button class="btn btn-espresso btn-block" id="btn-flappy-start">
+                  ${flappy.gameOver ? "Tekrar Oyna" : "Oyuna Başla"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card accent-sky">
+          <div class="card-top" style="margin-bottom:8px;">
+            <span class="eyebrow-badge">${ICO.sparkle} Rekor Tablosu</span>
+          </div>
+          <div class="versus-names" style="margin:4px 0 0;">
+            <div class="versus-person me">
+              <div class="n">${escapeHTML(myName)} (En iyi)</div>
+              <div class="p">${myRec.best || 0}</div>
+            </div>
+            <div class="versus-person pa">
+              <div class="n">${escapeHTML(paName)} (En iyi)</div>
+              <div class="p">${paRec.best || 0}</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h3 style="margin:0 0 10px;font-family:var(--font-serif);font-size:19px;">Son Skorlar</h3>
+          ${combined.length ? combined.map(item => `
+            <div class="game-history-row">
+              <span class="game-history-who">
+                <span class="game-who-badge ${item.who === "M" ? "m" : ""}">${escapeHTML(item.who.slice(0,1))}</span>
+                <span>${escapeHTML(item.who)}</span>
+              </span>
+              <span class="small-muted">${formatDateTR(new Date(item.at), false)}</span>
+              <strong style="font-family:var(--font-serif);font-size:18px;color:var(--sky-deep);">${item.score}</strong>
+            </div>
+          `).join("") : `<p class="small-muted" style="margin:0;">Henüz kayıtlı skor yok. İlk uçuşu sen yap!</p>`}
+        </section>
+      `;
+
+      setupFlappyCanvas();
+    }
+
+    function setupFlappyCanvas() {
+      const canvas = document.getElementById("flappy-canvas");
+      const box = document.getElementById("flappy-box");
+      const overlay = document.getElementById("flappy-overlay");
+      const hud = document.getElementById("flappy-hud");
+      const startBtn = document.getElementById("btn-flappy-start");
+      if (!canvas || !box) return;
+
+      const rect = box.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      flappy.w = Math.max(280, Math.round(rect.width || 360));
+      flappy.h = Math.max(350, Math.round(rect.height || 450));
+      canvas.width = flappy.w * dpr;
+      canvas.height = flappy.h * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      function drawScene() {
+        const dark = state.store.theme === "dark";
+        const W = flappy.w, H = flappy.h;
+        ctx.clearRect(0, 0, W, H);
+
+        // Gökyüzü
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        if (dark) {
+          g.addColorStop(0, "#162430"); g.addColorStop(0.65, "#243746"); g.addColorStop(1, "#3A2D25");
+        } else {
+          g.addColorStop(0, "#B5D5EE"); g.addColorStop(0.65, "#DCEBF7"); g.addColorStop(1, "#F6EFE3");
+        }
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+
+        // Yumuşak bulutlar
+        ctx.fillStyle = dark ? "rgba(255,255,255,0.08)" : "rgba(255,253,249,0.72)";
+        const cx = (W - (flappy.frame * 0.35) % (W + 160));
+        ctx.beginPath(); ctx.ellipse(cx, 74, 42, 14, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse((cx + W * 0.55) % (W + 120) - 40, 128, 34, 11, 0, 0, Math.PI * 2); ctx.fill();
+
+        // Sütunlar (Espresso & Krem)
+        const pipeW = 54;
+        for (const p of flappy.pipes) {
+          ctx.fillStyle = dark ? "#4A3B32" : "#6E5140";
+          ctx.fillRect(p.x, 0, pipeW, p.top);
+          ctx.fillRect(p.x, p.top + p.gap, pipeW, H - (p.top + p.gap));
+          // Kapak şeridi
+          ctx.fillStyle = dark ? "#84B7E2" : "#4A3427";
+          ctx.fillRect(p.x - 4, p.top - 14, pipeW + 8, 14);
+          ctx.fillRect(p.x - 4, p.top + p.gap, pipeW + 8, 14);
+        }
+
+        // Alt zemin
+        ctx.fillStyle = dark ? "#221B17" : "#C9B097";
+        ctx.fillRect(0, H - 22, W, 22);
+        ctx.fillStyle = dark ? "#84B7E2" : "#9EC5E8";
+        ctx.fillRect(0, H - 25, W, 3);
+
+        // Küçük kuş (Bebek mavisi gövde + krem kanat + espresso gaga)
+        const bx = W * 0.28;
+        const by = flappy.birdY;
+        const tilt = Math.max(-0.5, Math.min(0.7, flappy.birdV * 0.065));
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(tilt);
+        ctx.fillStyle = "#5E92BD";
+        ctx.beginPath(); ctx.ellipse(0, 0, 16, 13, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#FFFDF9";
+        ctx.beginPath(); ctx.ellipse(-3, 2, 9, 6, -0.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#36261D";
+        ctx.beginPath(); ctx.arc(7, -4, 2.3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#D1A07A";
+        ctx.beginPath(); ctx.moveTo(14, -2); ctx.lineTo(22, 1); ctx.lineTo(14, 5); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+
+      function jump() {
+        if (!flappy.running) return;
+        flappy.birdV = -6.4;
+      }
+
+      function endGame() {
+        stopFlappyLoop();
+        flappy.gameOver = true;
+        saveFlappyScore(flappy.score).then(() => renderGameTab());
+      }
+
+      function loop() {
+        if (!flappy.running) return;
+        flappy.frame++;
+        flappy.birdV += 0.34;
+        flappy.birdY += flappy.birdV;
+
+        const gap = Math.max(122, Math.round(flappy.h * 0.3));
+        if (flappy.frame % 92 === 1) {
+          const minTop = 48;
+          const maxTop = flappy.h - gap - 68;
+          flappy.pipes.push({
+            x: flappy.w + 10,
+            top: Math.floor(minTop + Math.random() * Math.max(40, maxTop - minTop)),
+            gap,
+            passed: false
+          });
+        }
+
+        const speed = 2.45 + Math.min(1.1, flappy.score * 0.04);
+        const bx = flappy.w * 0.28;
+        const pipeW = 54;
+
+        for (const p of flappy.pipes) {
+          p.x -= speed;
+          if (!p.passed && p.x + pipeW < bx - 12) {
+            p.passed = true;
+            flappy.score++;
+            if (hud) hud.textContent = flappy.score;
+          }
+          if (bx + 12 > p.x && bx - 12 < p.x + pipeW) {
+            if (flappy.birdY - 11 < p.top || flappy.birdY + 11 > p.top + p.gap) {
+              drawScene();
+              endGame();
+              return;
+            }
+          }
+        }
+        flappy.pipes = flappy.pipes.filter(p => p.x + pipeW > -12);
+
+        if (flappy.birdY + 12 > flappy.h - 24 || flappy.birdY - 12 < 0) {
+          drawScene();
+          endGame();
+          return;
+        }
+
+        drawScene();
+        flappy.raf = requestAnimationFrame(loop);
+      }
+
+      function startGame() {
+        stopFlappyLoop();
+        flappy.running = true;
+        flappy.gameOver = false;
+        flappy.score = 0;
+        flappy.birdY = flappy.h * 0.42;
+        flappy.birdV = -5.4;
+        flappy.pipes = [];
+        flappy.frame = 0;
+        if (hud) hud.textContent = "0";
+        if (overlay) overlay.classList.add("hidden");
+        flappy.raf = requestAnimationFrame(loop);
+      }
+
+      startBtn.onclick = e => { e.stopPropagation(); startGame(); };
+      canvas.onpointerdown = e => { e.preventDefault(); jump(); };
+      drawScene();
+    }
+
+    window.addEventListener("keydown", e => {
+      if (state.currentTab === "game" && e.code === "Space" && flappy.running) {
+        e.preventDefault();
+        flappy.birdV = -6.4;
+      }
+    });
+
     function renderCalendarTab() {
       const root = document.getElementById("tab-calendar");
       const season = getActiveSeason();
@@ -2460,6 +2937,10 @@
         const inRange = dIdx >= 1 && dIdx <= season.days.length;
         if (!inRange) {
           cellsHTML += `<button class="cal-day" disabled>${dom}</button>`;
+          continue;
+        }
+        if (isDayLocked(season, dIdx)) {
+          cellsHTML += `<button class="cal-day locked" disabled title="Henüz kilitli"><span>${dom}</span><span style="opacity:0.7;display:grid;place-items:center;">${ICO.lock.replace('sm', 'sm" style="width:11px;height:11px;')}</span></button>`;
           continue;
         }
         const mySt = getDayStatus(season.id, dIdx, state.myUid);
@@ -2651,13 +3132,14 @@
 
     function switchTab(tabName) {
       state.currentTab = tabName;
-      ["today","forest","calendar","settings"].forEach(t => {
+      ["today","forest","game","calendar","settings"].forEach(t => {
         document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== tabName);
       });
       document.querySelectorAll(".tab-btn").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.tab === tabName);
       });
       renderAll();
+      if (tabName !== "game") stopFlappyLoop();
       window.scrollTo({ top: 0, behavior: "instant" });
     }
 
@@ -2757,6 +3239,20 @@
         });
         saveStore();
       }
+
+      // Flappy skorlarını meta/flappy_{uid} üzerinden canlı dinle (ekstra kural gerekmez)
+      const flappyUnsub = onSnapshot(collection(state.db, "meta"), snap => {
+        snap.forEach(mDoc => {
+          if (mDoc.id.startsWith("flappy_")) {
+            const uid = mDoc.id.replace("flappy_", "");
+            state.store.flappy = state.store.flappy || {};
+            state.store.flappy[uid] = mDoc.data();
+          }
+        });
+        saveStore();
+        if (state.currentTab === "game" && !flappy.running) renderGameTab();
+      }, () => {});
+      state.unsubs.push(flappyUnsub);
 
       for (const day of season.days) {
         const dStr = String(day.d);
@@ -2872,6 +3368,7 @@
     document.getElementById("btn-theme").onclick = () => {
       setTheme(state.store.theme === "dark" ? "light" : "dark");
       renderForestTab();
+      if (state.currentTab === "game" && !flappy.running) renderGameTab();
     };
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.onclick = () => switchTab(btn.dataset.tab);
