@@ -1212,7 +1212,38 @@
     }
     .cal-day.locked:hover { border-color: var(--border); }
 
-    /* Flappy Oyun Alanı */
+    /* Limonata Oyun Alanı (Mobilde tam genişlik) */
+    .limonata-full-bleed {
+      margin: 0 -16px 14px;
+    }
+    @media (min-width: 600px) {
+      .limonata-full-bleed {
+        margin: 0 0 14px;
+      }
+    }
+    .limonata-fullscreen-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      width: 100%;
+      margin-top: 10px;
+      padding: 12px 16px;
+      border-radius: var(--r-md);
+      background: var(--surface);
+      border: 1.2px solid var(--border);
+      color: var(--ink);
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+      box-shadow: var(--shadow-xs);
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .limonata-fullscreen-link:hover {
+      border-color: var(--sky-deep);
+      background: var(--sky-soft);
+      color: var(--sky-deep);
+    }
     .game-wrap {
       border-radius: var(--r-xl);
       overflow: hidden;
@@ -2641,39 +2672,19 @@
 
 
     /* =========================================================================
-       7B. LİMONATA'NIN MACERASI (Mario tarzı · Kalp = Can · Skorlar Kayıtlı)
+       7B. LİMONATA OYUN SEKMESİ (iframe + postMessage -> Yerel & Firestore)
        ========================================================================= */
-    const HEART_SVG = `<svg class="hud-heart" viewBox="0 0 24 24" fill="#D96B6B" stroke="#FFFDF9" stroke-width="1.5"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
-    const HEART_EMPTY_SVG = `<svg class="hud-heart" viewBox="0 0 24 24" fill="rgba(54,38,29,0.18)" stroke="#FFFDF9" stroke-width="1.5"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
-
-    const flappy = {
-      raf: null,
-      running: false,
-      gameOver: false,
-      score: 0,
-      lives: 3,
-      maxLives: 5,
-      invuln: 0,
-      y: 0,
-      vy: 0,
-      jumpsLeft: 2,
-      onGround: true,
-      obstacles: [],
-      platforms: [],
-      hearts: [],
-      stars: [],
-      pops: [],
-      frame: 0,
-      w: 360,
-      h: 420
-    };
+    function stopFlappyLoop() {
+      // Oyun iframe içinde bağımsız çalışır; durdurulacak dış döngü yok.
+    }
 
     function getFlappyScoresMap() {
       state.store.flappy = state.store.flappy || {};
       return state.store.flappy;
     }
 
-    async function saveFlappyScore(score) {
+    async function saveLimonataScore({ skor, mesafe = 0, yem = 0 }) {
+      const score = Math.floor(Number(skor) || 0);
       if (score <= 0) return;
       const uid = state.myUid;
       const name = getMyDisplayName();
@@ -2682,7 +2693,7 @@
       rec.name = name;
       rec.uid = uid;
       if (score > (rec.best || 0)) rec.best = score;
-      rec.history = [{ score, at: Date.now(), name }, ...(rec.history || [])].slice(0, 15);
+      rec.history = [{ score, mesafe: Math.floor(Number(mesafe) || 0), yem: Math.floor(Number(yem) || 0), at: Date.now(), name }, ...(rec.history || [])].slice(0, 15);
       map[uid] = rec;
       saveStore();
 
@@ -2690,29 +2701,12 @@
         try {
           const { doc, setDoc } = state.fb;
           await setDoc(doc(state.db, "meta", `flappy_${uid}`), rec, { merge: true });
-        } catch (e) { console.error("Oyun skor kaydetme hatası:", e); }
+        } catch (e) { console.error("Limonata skor kaydetme hatası:", e); }
       }
+      if (state.currentTab === "game") renderGameTabScoresOnly();
     }
 
-    function stopFlappyLoop() {
-      if (flappy.raf) { cancelAnimationFrame(flappy.raf); flappy.raf = null; }
-      flappy.running = false;
-    }
-
-    function renderHeartsHUD() {
-      const el = document.getElementById("flappy-hearts");
-      if (!el) return;
-      let html = "";
-      for (let i = 0; i < Math.max(flappy.maxLives, 3); i++) {
-        if (i < flappy.lives) html += HEART_SVG;
-        else if (i < 3) html += HEART_EMPTY_SVG;
-      }
-      el.innerHTML = html;
-    }
-
-    function renderGameTab() {
-      const root = document.getElementById("tab-game");
-      if (!root) return;
+    function buildScoreCardsHTML() {
       const map = getFlappyScoresMap();
       const myRec = map[state.myUid] || { name: getMyDisplayName(), best: 0, history: [] };
       const paRec = map[state.partnerUid] || { name: getPartnerDisplayName(), best: 0, history: [] };
@@ -2722,39 +2716,9 @@
       const combined = [
         ...(myRec.history || []).map(x => ({ ...x, who: myName })),
         ...(paRec.history || []).map(x => ({ ...x, who: paName }))
-      ].sort((a, b) => b.at - a.at).slice(0, 10);
+      ].sort((a, b) => b.at - a.at).slice(0, 12);
 
-      root.innerHTML = `
-        <div style="margin-bottom:14px;">
-          <div class="hero-eyebrow" style="margin-bottom:2px;">Birlikte Mola</div>
-          <h2 style="margin:0;font-family:var(--font-serif);font-size:24px;font-weight:600;">Limonata’nın Macerası</h2>
-          <div class="small-muted">Zıpla, çift kanat çırp, kalpleri topla ve canını koru.</div>
-        </div>
-
-        <section class="game-wrap">
-          <div class="game-canvas-box" id="flappy-box">
-            <canvas id="flappy-canvas"></canvas>
-            <div class="game-hud-hearts" id="flappy-hearts"></div>
-            <div class="game-hud-score" id="flappy-hud">${flappy.score}</div>
-            <div class="game-overlay" id="flappy-overlay">
-              <div class="game-overlay-card">
-                <div class="eyebrow-badge" style="margin-bottom:10px;">${flappy.gameOver ? "Oyun Bitti" : "Limonata Hazır"}</div>
-                <div style="font-family:var(--font-serif);font-size:26px;font-weight:600;margin-bottom:6px;">
-                  ${flappy.gameOver ? `Skor: ${flappy.score}` : "Zıpla & Kalp Topla"}
-                </div>
-                <p class="small-muted" style="margin:0 0 16px;">
-                  ${flappy.gameOver
-                    ? `En iyi skorun: <strong>${myRec.best || 0}</strong>`
-                    : "Dokunarak veya Boşluk tuşuyla zıpla (havada 2. kez kanat çırpabilirsin). Kalpler +1 can verir!"}
-                </p>
-                <button class="btn btn-espresso btn-block" id="btn-flappy-start">
-                  ${flappy.gameOver ? "Tekrar Oyna" : "Oyuna Başla"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-
+      return `
         <section class="card accent-sky">
           <div class="card-top" style="margin-bottom:8px;">
             <span class="eyebrow-badge">${ICO.sparkle} Rekor Tablosu</span>
@@ -2762,11 +2726,11 @@
           <div class="versus-names" style="margin:4px 0 0;">
             <div class="versus-person me">
               <div class="n">${escapeHTML(myName)} (En iyi)</div>
-              <div class="p">${myRec.best || 0}</div>
+              <div class="p">${(myRec.best || 0).toLocaleString("tr-TR")}</div>
             </div>
             <div class="versus-person pa">
               <div class="n">${escapeHTML(paName)} (En iyi)</div>
-              <div class="p">${paRec.best || 0}</div>
+              <div class="p">${(paRec.best || 0).toLocaleString("tr-TR")}</div>
             </div>
           </div>
         </section>
@@ -2779,350 +2743,55 @@
                 <span class="game-who-badge ${item.who === "M" ? "m" : ""}">${escapeHTML(item.who.slice(0,1))}</span>
                 <span>${escapeHTML(item.who)}</span>
               </span>
-              <span class="small-muted">${formatDateTR(new Date(item.at), false)}</span>
-              <strong style="font-family:var(--font-serif);font-size:18px;color:var(--sky-deep);">${item.score}</strong>
+              <span class="small-muted">${item.mesafe ? `${item.mesafe} m · ` : ""}${item.yem ? `${item.yem} yem · ` : ""}${formatDateTR(new Date(item.at), false)}</span>
+              <strong style="font-family:var(--font-serif);font-size:18px;color:var(--sky-deep);">${Number(item.score).toLocaleString("tr-TR")}</strong>
             </div>
           `).join("") : `<p class="small-muted" style="margin:0;">Henüz kayıtlı skor yok. Limonata ile ilk uçuşu sen yap!</p>`}
         </section>
       `;
-
-      renderHeartsHUD();
-      setupFlappyCanvas();
     }
 
-    function setupFlappyCanvas() {
-      const canvas = document.getElementById("flappy-canvas");
-      const box = document.getElementById("flappy-box");
-      const overlay = document.getElementById("flappy-overlay");
-      const hud = document.getElementById("flappy-hud");
-      const startBtn = document.getElementById("btn-flappy-start");
-      if (!canvas || !box) return;
-
-      const rect = box.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      flappy.w = Math.max(280, Math.round(rect.width || 360));
-      flappy.h = Math.max(340, Math.round(rect.height || 420));
-      canvas.width = flappy.w * dpr;
-      canvas.height = flappy.h * dpr;
-      const ctx = canvas.getContext("2d");
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      const groundY = flappy.h - 54;
-      const birdX = Math.round(flappy.w * 0.24);
-      const birdR = 16;
-
-      if (!flappy.running && !flappy.gameOver) flappy.y = groundY - birdR;
-
-      function drawHeartShape(cx, cy, size, fill) {
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.fillStyle = fill;
-        ctx.beginPath();
-        ctx.moveTo(0, size * 0.45);
-        ctx.bezierCurveTo(-size, -size * 0.2, -size * 0.65, -size * 0.95, 0, -size * 0.35);
-        ctx.bezierCurveTo(size * 0.65, -size * 0.95, size, -size * 0.2, 0, size * 0.45);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      function drawLimonata() {
-        if (flappy.invuln > 0 && Math.floor(flappy.frame / 4) % 2 === 0) return;
-        const wingFlap = flappy.onGround ? Math.sin(flappy.frame * 0.2) * 2 : Math.sin(flappy.frame * 0.45) * 6;
-        const tilt = flappy.onGround ? 0 : Math.max(-0.32, Math.min(0.35, flappy.vy * 0.032));
-        ctx.save();
-        ctx.translate(birdX, flappy.y);
-        ctx.rotate(tilt);
-
-        // Gövde (Limon sarısı!)
-        ctx.fillStyle = "#F4D35E";
-        ctx.strokeStyle = "#4A3427";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 17, 15, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // Minik tüy / taç
-        ctx.fillStyle = "#F4D35E";
-        ctx.beginPath();
-        ctx.moveTo(-4, -14); ctx.lineTo(-1, -22); ctx.lineTo(3, -15);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-
-        // Bebek mavisi kanat
-        ctx.fillStyle = "#9EC5E8";
-        ctx.beginPath();
-        ctx.ellipse(-4, 2 + wingFlap * 0.4, 9, 6, -0.25, 0, Math.PI * 2);
-        ctx.fill(); ctx.stroke();
-
-        // Yanak allığı
-        ctx.fillStyle = "rgba(217, 107, 107, 0.45)";
-        ctx.beginPath(); ctx.arc(7, 3, 3.5, 0, Math.PI * 2); ctx.fill();
-
-        // Göz
-        ctx.fillStyle = "#36261D";
-        ctx.beginPath(); ctx.arc(8, -4, 2.5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#FFFFFF";
-        ctx.beginPath(); ctx.arc(8.9, -4.8, 0.9, 0, Math.PI * 2); ctx.fill();
-
-        // Gaga
-        ctx.fillStyle = "#D4844A";
-        ctx.beginPath(); ctx.moveTo(15, -2); ctx.lineTo(24, 1); ctx.lineTo(15, 5); ctx.closePath(); ctx.fill();
-
-        // Minik ayaklar
-        if (flappy.onGround) {
-          const step = Math.sin(flappy.frame * 0.35) * 4;
-          ctx.strokeStyle = "#B56A36"; ctx.lineWidth = 2.5;
-          ctx.beginPath(); ctx.moveTo(-3, 14); ctx.lineTo(-3 + step, 18); ctx.stroke();
-          ctx.beginPath(); ctx.moveTo(4, 14); ctx.lineTo(4 - step, 18); ctx.stroke();
-        }
-
-        ctx.restore();
-      }
-
-      function drawScene() {
-        const dark = state.store.theme === "dark";
-        const W = flappy.w, H = flappy.h;
-        ctx.clearRect(0, 0, W, H);
-
-        // Gökyüzü
-        const g = ctx.createLinearGradient(0, 0, 0, H);
-        if (dark) {
-          g.addColorStop(0, "#162430"); g.addColorStop(0.66, "#243746"); g.addColorStop(1, "#3A2D25");
-        } else {
-          g.addColorStop(0, "#B5D5EE"); g.addColorStop(0.66, "#DCEBF7"); g.addColorStop(1, "#F6EFE3");
-        }
-        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-
-        // Bulutlar
-        ctx.fillStyle = dark ? "rgba(255,255,255,0.08)" : "rgba(255,253,249,0.78)";
-        const cx = (W - (flappy.frame * 0.4) % (W + 180));
-        ctx.beginPath(); ctx.ellipse(cx, 66, 44, 14, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.ellipse((cx + W * 0.55) % (W + 140) - 40, 118, 36, 11, 0, 0, Math.PI * 2); ctx.fill();
-
-        // Uzak tepeler
-        ctx.fillStyle = dark ? "#2C231D" : "#D9C7B3";
-        ctx.beginPath();
-        ctx.moveTo(0, groundY);
-        ctx.quadraticCurveTo(W * 0.25, groundY - 58, W * 0.52, groundY - 12);
-        ctx.quadraticCurveTo(W * 0.8, groundY - 68, W, groundY - 8);
-        ctx.lineTo(W, groundY); ctx.closePath(); ctx.fill();
-
-        // Zemin (Kahverengi & Bebek Mavisi şerit)
-        ctx.fillStyle = dark ? "#221B17" : "#8F735B";
-        ctx.fillRect(0, groundY, W, H - groundY);
-        ctx.fillStyle = dark ? "#84B7E2" : "#9EC5E8";
-        ctx.fillRect(0, groundY, W, 6);
-
-        // Yüzen ahşap platformlar (Mario hissi!)
-        for (const pl of flappy.platforms) {
-          ctx.fillStyle = "#4A3427";
-          ctx.beginPath(); ctx.roundRect(pl.x, pl.y, pl.w, 14, 6); ctx.fill();
-          ctx.fillStyle = "#C89A72";
-          ctx.beginPath(); ctx.roundRect(pl.x + 2, pl.y + 2, pl.w - 4, 7, 4); ctx.fill();
-        }
-
-        // Engeller (Espresso mantar/kütükler)
-        for (const ob of flappy.obstacles) {
-          ctx.fillStyle = dark ? "#5C4739" : "#4A3427";
-          ctx.beginPath(); ctx.roundRect(ob.x, ob.y, ob.w, ob.h, 8); ctx.fill();
-          ctx.fillStyle = "#D1A07A";
-          ctx.beginPath(); ctx.roundRect(ob.x - 3, ob.y, ob.w + 6, 10, 5); ctx.fill();
-        }
-
-        // Toplanabilir yıldızlar (Skor)
-        for (const st of flappy.stars) {
-          const bob = Math.sin(flappy.frame * 0.12 + st.phase) * 4;
-          ctx.fillStyle = "#F4D35E";
-          ctx.strokeStyle = "#9E6F4B"; ctx.lineWidth = 1.6;
-          ctx.beginPath(); ctx.arc(st.x, st.y + bob, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        }
-
-        // Toplanabilir kalpler (+1 Can!)
-        for (const hr of flappy.hearts) {
-          const bob = Math.sin(flappy.frame * 0.12 + hr.phase) * 5;
-          drawHeartShape(hr.x, hr.y + bob, 13, "#D96B6B");
-        }
-
-        drawLimonata();
-
-        // Uçan yazılar (+1, +1 Can!)
-        ctx.font = "700 14px Plus Jakarta Sans, sans-serif";
-        ctx.textAlign = "center";
-        for (const pop of flappy.pops) {
-          ctx.globalAlpha = Math.max(0, pop.life / 40);
-          ctx.fillStyle = pop.color;
-          ctx.fillText(pop.text, pop.x, pop.y);
-        }
-        ctx.globalAlpha = 1;
-      }
-
-      function jump() {
-        if (!flappy.running) return;
-        if (flappy.jumpsLeft > 0) {
-          flappy.vy = flappy.jumpsLeft === 2 ? -10.8 : -9.4;
-          flappy.onGround = false;
-          flappy.jumpsLeft--;
-        }
-      }
-
-      function damagePlayer() {
-        if (flappy.invuln > 0) return;
-        flappy.lives--;
-        flappy.invuln = 85;
-        renderHeartsHUD();
-        flappy.pops.push({ x: birdX, y: flappy.y - 24, text: "-1 Can", color: "#B94A48", life: 40 });
-        if (flappy.lives <= 0) {
-          stopFlappyLoop();
-          flappy.gameOver = true;
-          saveFlappyScore(flappy.score).then(() => renderGameTab());
-        }
-      }
-
-      function loop() {
-        if (!flappy.running) return;
-        flappy.frame++;
-        if (flappy.invuln > 0) flappy.invuln--;
-
-        const speed = 3.1 + Math.min(1.8, flappy.score * 0.045);
-
-        // Engel ve platform üretimi (dengeli aralık)
-        if (flappy.frame % 95 === 20) {
-          const h = 32 + Math.floor(Math.random() * 24);
-          flappy.obstacles.push({ x: flappy.w + 20, y: groundY - h, w: 30, h, passed: false });
-          // Üstte yıldız
-          flappy.stars.push({ x: flappy.w + 35, y: groundY - h - 52, phase: Math.random() * 6 });
-        }
-        if (flappy.frame % 155 === 75) {
-          const py = groundY - 96 - Math.floor(Math.random() * 44);
-          const pw = 84;
-          flappy.platforms.push({ x: flappy.w + 20, y: py, w: pw });
-          // Platform üstünde kalp (%55 ihtimalle) veya yıldız
-          if (Math.random() < 0.55) {
-            flappy.hearts.push({ x: flappy.w + 20 + pw / 2, y: py - 24, phase: Math.random() * 6 });
-          } else {
-            flappy.stars.push({ x: flappy.w + 20 + pw / 2, y: py - 22, phase: Math.random() * 6 });
-          }
-        }
-
-        // Fizik
-        const prevY = flappy.y;
-        flappy.vy += 0.52;
-        flappy.y += flappy.vy;
-        flappy.onGround = false;
-
-        // Platform üstüne inme
-        for (const pl of flappy.platforms) {
-          pl.x -= speed;
-          if (flappy.vy >= 0 && birdX + 10 > pl.x && birdX - 10 < pl.x + pl.w) {
-            if (prevY + birdR <= pl.y + 6 && flappy.y + birdR >= pl.y) {
-              flappy.y = pl.y - birdR;
-              flappy.vy = 0;
-              flappy.onGround = true;
-              flappy.jumpsLeft = 2;
-            }
-          }
-        }
-        flappy.platforms = flappy.platforms.filter(pl => pl.x + pl.w > -20);
-
-        // Zemin kontrolü
-        if (flappy.y + birdR >= groundY) {
-          flappy.y = groundY - birdR;
-          flappy.vy = 0;
-          flappy.onGround = true;
-          flappy.jumpsLeft = 2;
-        }
-        if (flappy.y < birdR + 4) { flappy.y = birdR + 4; flappy.vy = 0; }
-
-        // Engeller
-        for (const ob of flappy.obstacles) {
-          ob.x -= speed;
-          if (!ob.passed && ob.x + ob.w < birdX - birdR) {
-            ob.passed = true;
-            flappy.score++;
-            if (hud) hud.textContent = flappy.score;
-          }
-          if (birdX + 12 > ob.x && birdX - 12 < ob.x + ob.w && flappy.y + 12 > ob.y) {
-            damagePlayer();
-          }
-        }
-        flappy.obstacles = flappy.obstacles.filter(ob => ob.x + ob.w > -30);
-
-        // Yıldız toplama
-        flappy.stars = flappy.stars.filter(st => {
-          st.x -= speed;
-          const dist = Math.hypot(st.x - birdX, st.y - flappy.y);
-          if (dist < 26) {
-            flappy.score += 2;
-            if (hud) hud.textContent = flappy.score;
-            flappy.pops.push({ x: st.x, y: st.y - 12, text: "+2", color: "#9E6F4B", life: 36 });
-            return false;
-          }
-          return st.x > -20;
-        });
-
-        // Kalp toplama (+1 Can!)
-        flappy.hearts = flappy.hearts.filter(hr => {
-          hr.x -= speed;
-          const dist = Math.hypot(hr.x - birdX, hr.y - flappy.y);
-          if (dist < 28) {
-            if (flappy.lives < flappy.maxLives) {
-              flappy.lives++;
-              renderHeartsHUD();
-              flappy.pops.push({ x: hr.x, y: hr.y - 14, text: "+1 Can", color: "#D96B6B", life: 44 });
-            } else {
-              flappy.score += 3;
-              if (hud) hud.textContent = flappy.score;
-              flappy.pops.push({ x: hr.x, y: hr.y - 14, text: "+3", color: "#D96B6B", life: 44 });
-            }
-            return false;
-          }
-          return hr.x > -20;
-        });
-
-        // Uçan yazılar
-        flappy.pops.forEach(p => { p.y -= 0.9; p.life--; });
-        flappy.pops = flappy.pops.filter(p => p.life > 0);
-
-        drawScene();
-        if (flappy.running) flappy.raf = requestAnimationFrame(loop);
-      }
-
-      function startGame() {
-        stopFlappyLoop();
-        flappy.running = true;
-        flappy.gameOver = false;
-        flappy.score = 0;
-        flappy.lives = 3;
-        flappy.invuln = 0;
-        flappy.y = groundY - birdR;
-        flappy.vy = 0;
-        flappy.jumpsLeft = 2;
-        flappy.onGround = true;
-        flappy.obstacles = [];
-        flappy.platforms = [];
-        flappy.hearts = [];
-        flappy.stars = [];
-        flappy.pops = [];
-        flappy.frame = 0;
-        if (hud) hud.textContent = "0";
-        renderHeartsHUD();
-        if (overlay) overlay.classList.add("hidden");
-        flappy.raf = requestAnimationFrame(loop);
-      }
-
-      startBtn.onclick = e => { e.stopPropagation(); startGame(); };
-      canvas.onpointerdown = e => { e.preventDefault(); jump(); };
-      drawScene();
+    function renderGameTabScoresOnly() {
+      const el = document.getElementById("limonata-scores-wrap");
+      if (el) el.innerHTML = buildScoreCardsHTML();
     }
 
-    window.addEventListener("keydown", e => {
-      if (state.currentTab === "game" && (e.code === "Space" || e.code === "ArrowUp") && flappy.running) {
-        e.preventDefault();
-        if (flappy.jumpsLeft > 0) {
-          flappy.vy = flappy.jumpsLeft === 2 ? -10.8 : -9.4;
-          flappy.onGround = false;
-          flappy.jumpsLeft--;
-        }
+    function renderGameTab() {
+      const root = document.getElementById("tab-game");
+      if (!root) return;
+      // Iframe zaten varsa yeniden yüklememek için sadece skorları tazele
+      if (root.querySelector("#limonata-iframe")) {
+        renderGameTabScoresOnly();
+        return;
+      }
+
+      root.innerHTML = `
+        <section id="limonata-section" aria-label="Limonata">
+          <div style="margin-bottom:12px;">
+            <div class="hero-eyebrow" style="margin-bottom:2px;">Oyun</div>
+            <h2 style="margin:0;font-family:var(--font-serif);font-size:26px;font-weight:600;">Limonata</h2>
+          </div>
+
+          <div class="limonata-full-bleed">
+            <iframe id="limonata-iframe" src="limonata-oyunu.html" title="Limonata oyunu"
+              allow="autoplay; fullscreen; web-share; clipboard-write"
+              style="width:100%;height:min(80dvh,640px);border:0;border-radius:20px;display:block;"></iframe>
+          </div>
+
+          <a href="limonata-oyunu.html" class="limonata-fullscreen-link">
+            <svg class="svg-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            <span>Tam ekran oyna</span>
+          </a>
+        </section>
+
+        <div id="limonata-scores-wrap" style="margin-top:16px;">${buildScoreCardsHTML()}</div>
+      `;
+    }
+
+    window.addEventListener("message", e => {
+      const d = e.data;
+      if (d && d.type === "limonata:bitti") {
+        saveLimonataScore({ skor: d.skor, mesafe: d.mesafe, yem: d.yem });
       }
     });
 
@@ -3475,7 +3144,7 @@
           }
         });
         saveStore();
-        if (state.currentTab === "game" && !flappy.running) renderGameTab();
+        if (state.currentTab === "game") renderGameTabScoresOnly();
       }, () => {});
       state.unsubs.push(flappyUnsub);
 
@@ -3593,7 +3262,7 @@
     document.getElementById("btn-theme").onclick = () => {
       setTheme(state.store.theme === "dark" ? "light" : "dark");
       renderForestTab();
-      if (state.currentTab === "game" && !flappy.running) renderGameTab();
+      if (state.currentTab === "game") renderGameTabScoresOnly();
     };
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.onclick = () => switchTab(btn.dataset.tab);
