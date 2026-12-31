@@ -1712,6 +1712,108 @@
       cursor: pointer;
     }
     .note-del-btn:hover { color: #b44b3c; background: rgba(180, 75, 60, 0.08); }
+    /* === YENİ YIL 2027 GEÇİCİ KARTI (sonradan kaldırılabilir) === */
+    .ny27-card {
+      margin-bottom: 14px;
+      padding: 15px 16px;
+      border-radius: var(--r-lg, 20px);
+      background: linear-gradient(145deg, #FFFBF2 0%, #F4E8D5 100%);
+      border: 1px solid #DEC8A8;
+      box-shadow: 0 6px 20px rgba(59, 42, 32, 0.08);
+    }
+    [data-theme="dark"] .ny27-card {
+      background: linear-gradient(145deg, #2A211B 0%, #1F1814 100%);
+      border-color: #544133;
+    }
+    .ny27-card.ready {
+      border-color: #C89A72;
+      box-shadow: 0 10px 28px rgba(200, 154, 114, 0.24);
+    }
+    .ny27-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+    .ny27-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--espresso);
+      background: rgba(200, 154, 114, 0.2);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .ny27-title {
+      margin: 0 0 4px;
+      font-family: var(--font-serif);
+      font-size: 18px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+    .ny27-sub {
+      margin: 0 0 10px;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--ink-muted);
+    }
+    .ny27-textarea {
+      width: 100%;
+      min-height: 88px;
+      resize: vertical;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.45;
+      background: var(--surface);
+      color: var(--ink);
+      margin-bottom: 10px;
+      box-sizing: border-box;
+    }
+    .ny27-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .ny27-modal-box {
+      max-width: 420px;
+      text-align: center;
+      background: linear-gradient(165deg, #FFFDF8 0%, #F6ECDC 100%);
+      border: 1px solid #DEC8A8;
+    }
+    [data-theme="dark"] .ny27-modal-box {
+      background: linear-gradient(165deg, #2A201A 0%, #1D1612 100%);
+      border-color: #544133;
+    }
+    .ny27-message-body {
+      margin: 14px 0 16px;
+      padding: 16px 15px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid rgba(200, 154, 114, 0.35);
+      font-family: var(--font-serif);
+      font-size: 16.5px;
+      line-height: 1.62;
+      color: var(--ink);
+      white-space: pre-wrap;
+      word-break: break-word;
+      text-align: left;
+      max-height: 46vh;
+      overflow-y: auto;
+    }
+    [data-theme="dark"] .ny27-message-body {
+      background: rgba(0, 0, 0, 0.24);
+      border-color: rgba(200, 154, 114, 0.25);
+    }
+    /* === YENİ YIL 2027 CSS BİTİŞ === */
   </style>
 </head>
 <body>
@@ -1869,6 +1971,21 @@
       </div>
     </div>
   </div>
+  <!-- === YENİ YIL 2027 GEÇİCİ MODAL VE SES === -->
+  <audio id="ny27-audio" src="penceredeki-iz.mp3" preload="metadata" loop></audio>
+  <div id="ny27-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ny27-modal-title">
+    <div class="modal ny27-modal-box">
+      <div style="font-size:11.5px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#A8754A;margin-bottom:4px;">1 Ocak 2027 · Penceredeki İz</div>
+      <h3 id="ny27-modal-title" style="margin:0;font-family:var(--font-serif);font-size:24px;color:var(--ink);">İyi ki Sen, İyi Yıllar</h3>
+      <div id="ny27-modal-message" class="ny27-message-body"></div>
+      <div id="ny27-modal-meta" class="small-muted" style="margin-bottom:14px;"></div>
+      <div style="display:flex;gap:10px;justify-content:center;">
+        <button type="button" id="ny27-btn-audio-toggle" class="btn btn-soft" style="flex:1;min-height:44px;">Müziği Durdur</button>
+        <button type="button" id="ny27-btn-close" class="btn btn-espresso" style="flex:1;min-height:44px;">Kapat</button>
+      </div>
+    </div>
+  </div>
+  <!-- === YENİ YIL 2027 HTML BİTİŞ === -->
   <div id="toast" class="toast"></div>
 
   <script type="module">
@@ -2958,6 +3075,189 @@
       ids.forEach(id => { delete state.drafts[`${seasonId}|${dayNum}|${id}`]; });
     }
 
+    /* === YENİ YIL 2027 GEÇİCİ BÖLÜMÜ (sonradan kaldırılabilir) === */
+    const NY27_UNLOCK_MS = Date.parse("2027-01-01T00:00:00+03:00");
+    function isUserEmirhan() {
+      const em = (state.myEmail || state.user?.email || "").trim().toLowerCase();
+      if (em === "emirhanbahar50@gmail.com") return true;
+      if (em === "meliketekeli13@gmail.com") return false;
+      return getMyDisplayName() === "E";
+    }
+    function isNY27Unlocked() {
+      return Date.now() >= NY27_UNLOCK_MS;
+    }
+    function formatNY27Countdown() {
+      const diff = Math.max(0, NY27_UNLOCK_MS - Date.now());
+      const hrs = Math.floor(diff / 3600000);
+      const mins = Math.floor((diff % 3600000) / 60000);
+      const secs = Math.floor((diff % 60000) / 1000);
+      if (hrs > 0) return `${hrs} sa ${mins} dk kaldı`;
+      if (mins > 0) return `${mins} dk ${secs} sn kaldı`;
+      return `${secs} sn kaldı`;
+    }
+    function getNY27Record() {
+      return state.store.newYear2027 && typeof state.store.newYear2027 === "object"
+        ? state.store.newYear2027
+        : null;
+    }
+    function buildNY27CardHTML() {
+      const rec = getNY27Record();
+      const unlocked = isNY27Unlocked();
+      const isE = isUserEmirhan();
+      const msgVal = typeof state.drafts["ny27-message"] === "string"
+        ? state.drafts["ny27-message"]
+        : (rec?.text || "");
+
+      if (isE) {
+        const savedInfo = rec?.updatedAt ? `Kaydedildi · ${formatTimestampTR(rec.updatedAt)}` : "Henüz kaydedilmedi";
+        return `
+          <section class="ny27-card" id="ny27-section" aria-label="2027 Yeni Yıl Mesajı">
+            <div class="ny27-head">
+              <span class="ny27-badge">Yeni Yıl Sürprizi · E → M</span>
+              <span class="state-chip">${unlocked ? "Açıldı" : "1 Ocak 00:00"}</span>
+            </div>
+            <h3 class="ny27-title">M için Yeni Yıl Mesajın</h3>
+            <p class="ny27-sub">${unlocked ? "Sürpriz şu an M’ye açık. Dilediğinde güncelleyebilirsin." : "1 Ocak 00:00’da M dokunduğunda müzikle birlikte açılır."} · ${escapeHTML(savedInfo)}</p>
+            <textarea id="ny27-textarea" class="ny27-textarea" placeholder="Yeni yıl mesajını buraya yaz...">${escapeHTML(msgVal)}</textarea>
+            <div class="ny27-actions">
+              <button type="button" class="btn btn-espresso" id="ny27-btn-save" style="flex:1;min-height:42px;">Mesajı Kaydet</button>
+              <button type="button" class="btn btn-soft" id="ny27-btn-preview" style="min-height:42px;">Müzikle Önizle</button>
+            </div>
+          </section>
+        `;
+      }
+
+      if (!unlocked) {
+        return `
+          <section class="ny27-card" id="ny27-section" aria-label="2027 Yeni Yıl Sürprizi">
+            <div class="ny27-head">
+              <span class="ny27-badge">Yeni Yıl Sürprizi</span>
+              <span class="state-chip">${ICO.lock} Kilitli</span>
+            </div>
+            <h3 class="ny27-title">1 Ocak 00:00’da açılıyor</h3>
+            <p class="ny27-sub" id="ny27-countdown" style="margin-bottom:0;">E’nin yeni yıl notu ve müziği senin için hazır bekliyor · ${escapeHTML(formatNY27Countdown())}</p>
+          </section>
+        `;
+      }
+
+      return `
+        <section class="ny27-card ready" id="ny27-section" aria-label="2027 Yeni Yıl Sürprizi">
+          <div class="ny27-head">
+            <span class="ny27-badge">1 Ocak 2027</span>
+            <span class="state-chip unlocked">Hazır</span>
+          </div>
+          <h3 class="ny27-title">Yeni Yıl Sürprizin Açıldı</h3>
+          <p class="ny27-sub">Müziği başlatıp E’nin sana bıraktığı yeni yıl mesajını okumak için dokun.</p>
+          <button type="button" class="btn btn-espresso btn-block" id="ny27-btn-open">Aç ve Dinle</button>
+        </section>
+      `;
+    }
+    function openNY27Modal(previewText) {
+      const modal = document.getElementById("ny27-modal");
+      const msgEl = document.getElementById("ny27-modal-message");
+      const metaEl = document.getElementById("ny27-modal-meta");
+      const audio = document.getElementById("ny27-audio");
+      const toggleBtn = document.getElementById("ny27-btn-audio-toggle");
+      const closeBtn = document.getElementById("ny27-btn-close");
+      if (!modal || !msgEl) return;
+      const rec = getNY27Record();
+      const finalTxt = (typeof previewText === "string" && previewText.trim())
+        ? previewText.trim()
+        : (rec?.text || "İyi ki varsın, yeni yılın kutlu olsun.");
+      msgEl.textContent = finalTxt;
+      if (metaEl) {
+        metaEl.textContent = rec?.updatedAt ? `E · ${formatTimestampTR(rec.updatedAt)}` : "E’den M’ye · 1 Ocak 2027";
+      }
+      modal.classList.remove("hidden");
+      if (audio) {
+        audio.currentTime = 0;
+        const p = audio.play();
+        if (toggleBtn) toggleBtn.textContent = "Müziği Durdur";
+        if (p && typeof p.catch === "function") {
+          p.catch(() => {
+            if (toggleBtn) toggleBtn.textContent = "Müziği Başlat";
+          });
+        }
+      }
+      if (toggleBtn) {
+        toggleBtn.onclick = () => {
+          if (!audio) return;
+          if (audio.paused) {
+            audio.play().catch(() => {});
+            toggleBtn.textContent = "Müziği Durdur";
+          } else {
+            audio.pause();
+            toggleBtn.textContent = "Müziği Başlat";
+          }
+        };
+      }
+      const closeModal = () => {
+        modal.classList.add("hidden");
+        if (audio) { audio.pause(); }
+      };
+      if (closeBtn) closeBtn.onclick = closeModal;
+      modal.onclick = e => { if (e.target === modal) closeModal(); };
+    }
+    function bindNY27Handlers(root) {
+      if (!root) return;
+      const ta = root.querySelector("#ny27-textarea");
+      if (ta) {
+        ta.addEventListener("input", () => { state.drafts["ny27-message"] = ta.value; });
+      }
+      const saveBtn = root.querySelector("#ny27-btn-save");
+      if (saveBtn) {
+        saveBtn.onclick = async () => {
+          const text = (ta?.value || "").trim();
+          if (!text) return showToast("Lütfen önce yeni yıl mesajını yaz.");
+          const uid = state.myUid || (state.user ? state.user.uid : "");
+          if (!uid) return showToast("Oturum doğrulanamadı.");
+          saveBtn.disabled = true;
+          try {
+            const payload = {
+              kind: "newyear2027",
+              text: text.slice(0, 4000),
+              uid,
+              authorName: "E",
+              updatedAt: Date.now()
+            };
+            state.store.newYear2027 = payload;
+            saveStore();
+            if (state.mode === "firebase" && state.db && state.user) {
+              const { doc, setDoc } = state.fb;
+              await setDoc(doc(state.db, "meta", `note_${uid}_newyear2027`), payload, { merge: true });
+            }
+            delete state.drafts["ny27-message"];
+            showToast("Yeni yıl mesajın kaydedildi.");
+            renderTodayTab();
+          } catch (e) {
+            console.error("Yeni yıl mesajı kayıt hatası:", e);
+            showToast("Kaydedilemedi, bağlantını kontrol et.");
+          } finally {
+            saveBtn.disabled = false;
+          }
+        };
+      }
+      const previewBtn = root.querySelector("#ny27-btn-preview");
+      if (previewBtn) {
+        previewBtn.onclick = () => openNY27Modal(ta?.value || "");
+      }
+      const openBtn = root.querySelector("#ny27-btn-open");
+      if (openBtn) {
+        openBtn.onclick = () => openNY27Modal();
+      }
+    }
+    setInterval(() => {
+      if (state.currentTab !== "today" || isUserEmirhan()) return;
+      const cdEl = document.getElementById("ny27-countdown");
+      if (!cdEl) return;
+      if (isNY27Unlocked()) {
+        if (!isTypingInToday()) renderTodayTab();
+      } else {
+        cdEl.textContent = `E’nin yeni yıl notu ve müziği senin için hazır bekliyor · ${formatNY27Countdown()}`;
+      }
+    }, 1000);
+    /* === YENİ YIL 2027 JS BİTİŞ === */
+
     function renderTodayTab() {
       const root = document.getElementById("tab-today");
       const season = getActiveSeason();
@@ -2999,7 +3299,7 @@
       const paG = getWeekGameRecord(season.id, weekNum, state.partnerUid);
       const weekGameDone = Boolean((myG && myG.gameName) || (paG && paG.gameName));
 
-      let html = `
+      let html = buildNY27CardHTML() + `
         <section class="hero-day">
           <div class="hero-top">
             <button class="nav-circle" id="btn-prev-day" ${d <= 1 ? "disabled" : ""} aria-label="Önceki gün">${ICO.chevL}</button>
@@ -3042,6 +3342,7 @@
           <button class="btn btn-espresso" id="btn-back-to-unlocked">Bugüne Dön</button>
         </section>` + buildQuickNotesSectionHTML();
         root.innerHTML = html;
+        bindNY27Handlers(root);
         bindQuickNotesHandlers(root);
         root.querySelector("#btn-prev-day").onclick = () => { state.selectedDay--; if (state.mode === "firebase") attachPartnerDayListeners(season.id, state.selectedDay); renderTodayTab(); };
         root.querySelector("#btn-next-day").onclick = () => { if (!nextLocked) { state.selectedDay++; if (state.mode === "firebase") attachPartnerDayListeners(season.id, state.selectedDay); renderTodayTab(); } };
@@ -3291,6 +3592,7 @@
 
       html += buildQuickNotesSectionHTML();
       root.innerHTML = html;
+      bindNY27Handlers(root);
       bindQuickNotesHandlers(root);
       bindAndRestoreTodayDrafts(root, season.id, d);
 
@@ -4386,6 +4688,9 @@
             if (uid !== state.myUid && (!state.partnerUid || state.partnerUid === "demo-partner")) {
               state.partnerUid = uid;
             }
+          } else if (mDoc.id.endsWith("_newyear2027")) {
+            state.store.newYear2027 = mDoc.data() || null;
+            notesChanged = true;
           } else if (mDoc.id.startsWith("note_")) {
             const data = mDoc.data() || {};
             nextNoteItems[mDoc.id] = data;
@@ -4421,14 +4726,23 @@
           sendMeydanToIframe();
         }
         if (notesChanged && state.currentTab === "today") {
-          const sec = document.getElementById("quick-notes-section");
+          const todayRoot = document.getElementById("tab-today");
           const activeEl = document.activeElement;
+          const sec = document.getElementById("quick-notes-section");
           const typingNote = activeEl && activeEl.id === "inp-quick-note";
           if (sec && !typingNote) {
             const tmp = document.createElement("div");
             tmp.innerHTML = buildQuickNotesSectionHTML();
             sec.replaceWith(tmp.firstElementChild);
-            bindQuickNotesHandlers(document.getElementById("tab-today"));
+            bindQuickNotesHandlers(todayRoot);
+          }
+          const nySec = document.getElementById("ny27-section");
+          const typingNY = activeEl && activeEl.id === "ny27-textarea";
+          if (nySec && !typingNY) {
+            const tmpNY = document.createElement("div");
+            tmpNY.innerHTML = buildNY27CardHTML();
+            nySec.replaceWith(tmpNY.firstElementChild);
+            bindNY27Handlers(todayRoot);
           }
         }
       }, err => {
