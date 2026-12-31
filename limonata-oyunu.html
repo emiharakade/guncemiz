@@ -212,7 +212,7 @@ button:focus-visible{outline:4px solid #fff;outline-offset:3px}
     <h2>Tünekte mola</h2>
     <p style="margin:4px 0 8px;font-weight:600">Limonata seni bekliyor.</p>
     <div class="gorevKutu" id="molaGorev" style="max-width:none;margin-bottom:12px"></div>
-    <div class="sira"><button class="ana" id="devam">Devam et</button></div>
+    <div class="sira"><button class="ana" id="devam">Devam et</button><button class="yan" id="molaAna">Ana sayfa</button></div>
   </div></div>
 
   <div id="ikinciSans" class="perde" hidden><div class="kart">
@@ -234,6 +234,7 @@ button:focus-visible{outline:4px solid #fff;outline-offset:3px}
     <div class="dagilim" id="dagilimKutu" hidden></div>
     <div class="sira" style="margin-bottom:8px">
       <button class="ana" id="tekrar">Tekrar uç</button>
+      <button class="yan" id="bitisAna">Ana sayfa</button>
       <button class="yan" id="paylas">Paylaş</button>
     </div>
     <div class="gorevKutu" id="bitisGorev" style="max-width:none;margin-top:6px"></div>
@@ -885,6 +886,9 @@ addEventListener('keydown', e => {
   const oyunda = durum === 'oyun';
   if (oyunda && (ZIPLA.includes(e.code) || DAL.includes(e.code))) { e.preventDefault(); if (!e.repeat) ZIPLA.includes(e.code) ? bas() : dalisYap(); return; }
   if (e.repeat) return;
+  const dolapAcik = !$('gardirop').hidden;
+  if (e.code === 'Escape' && dolapAcik) { $('gardirop').hidden = true; return; }
+  if (dolapAcik) return;
   if (e.code === 'KeyP' || e.code === 'Escape') { if (oyunda) molaVer(); else if (durum === 'mola') devamEt(); }
   else if (e.code === 'KeyM') sesDegis();
   else if ((e.code === 'Space' || e.code === 'Enter') && !(e.target instanceof HTMLButtonElement)) {
@@ -1958,6 +1962,7 @@ function baslaMod(mod) {
 function basla() { baslaMod('serbest'); }
 function molaVer() { if (durum !== 'oyun') return; durum = 'mola'; k.basili = false; gorevHTML($('molaGorev')); goster('mola'); }
 function devamEt() { Ses.kur(); durum = 'oyun'; goster(null); cv.focus({preventScroll: true}); }
+function anaSayfa() { k.basili = false; durum = 'giris'; sifirla(true); girisBilgiGuncelle(); modButonGuncelle(); goster('giris'); }
 
 const UNVAN = [[0, 'Yumurtadan Yeni Çıktı'], [800, 'Acemi Kanat'], [2500, 'Bahçe Kâşifi'], [6000, 'Limon Avcısı'], [12000, 'Gökyüzü Akrobatı'], [22000, 'Dalga Ustası'], [40000, 'Limonata Efsanesi']];
 let sonuc = null;
@@ -2051,7 +2056,7 @@ $('yarisBtn').onclick = () => baslaMod('yaris');
 $('tekrar').onclick = () => baslaMod(yarisMod);
 const ht = $('hayaletToggle');
 if (ht) { ht.checked = Boolean(kayit.hayaletGizle); ht.onchange = () => { kayit.hayaletGizle = ht.checked; sakla(); }; }
-$('devam').onclick = devamEt; $('molaBtn').onclick = molaVer; $('paylas').onclick = paylas;
+$('devam').onclick = devamEt; $('molaBtn').onclick = molaVer; $('molaAna').onclick = anaSayfa; $('bitisAna').onclick = anaSayfa; $('paylas').onclick = paylas;
 window.addEventListener('message', e => {
   if (e.source !== parent) return;
   const d = e.data;
