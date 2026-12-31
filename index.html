@@ -4375,14 +4375,14 @@
       const flappyUnsub = onSnapshot(collection(state.db, "meta"), snap => {
         state.metaLoaded = true;
         state.flappySyncError = "";
-        state.store.flappy = state.store.flappy || {};
-        state.store.quickNotes = state.store.quickNotes || {};
+        const nextFlappy = {};
+        const nextLegacyNotes = {};
         const nextNoteItems = {};
         let notesChanged = false;
         snap.forEach(mDoc => {
           if (mDoc.id.startsWith("flappy_")) {
             const uid = mDoc.id.replace("flappy_", "");
-            state.store.flappy[uid] = mDoc.data();
+            nextFlappy[uid] = mDoc.data();
             if (uid !== state.myUid && (!state.partnerUid || state.partnerUid === "demo-partner")) {
               state.partnerUid = uid;
             }
@@ -4396,13 +4396,21 @@
             }
           } else if (mDoc.id.startsWith("notes_")) {
             const uid = mDoc.id.replace("notes_", "");
-            state.store.quickNotes[uid] = mDoc.data();
+            nextLegacyNotes[uid] = mDoc.data();
             notesChanged = true;
             if (uid !== state.myUid && (!state.partnerUid || state.partnerUid === "demo-partner")) {
               state.partnerUid = uid;
             }
           }
         });
+        if (!snap.metadata.fromCache || Object.keys(nextFlappy).length) {
+          state.store.flappy = nextFlappy;
+        }
+        const prevLegacyKeys = Object.keys(state.store.quickNotes || {});
+        if (!snap.metadata.fromCache || Object.keys(nextLegacyNotes).length) {
+          if (prevLegacyKeys.length || Object.keys(nextLegacyNotes).length) notesChanged = true;
+          state.store.quickNotes = nextLegacyNotes;
+        }
         const prevItemKeys = Object.keys(state.store.quickNoteItems || {});
         if (prevItemKeys.length || Object.keys(nextNoteItems).length) notesChanged = true;
         state.store.quickNoteItems = nextNoteItems;
