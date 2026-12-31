@@ -419,15 +419,17 @@ const IPUCLARI = [
 /* ================= EKRAN ================= */
 let VW = 960, VH = 540, GY = 420, olcek = 1, dikey = false;
 function boyutla() {
-  const w = cv.clientWidth || innerWidth, h = cv.clientHeight || innerHeight, d = min(devicePixelRatio || 1, 2);
-  olcek = min(h / 540, w / 540); VW = w / olcek; VH = h / olcek; dikey = h > w;
+  const w = cv.clientWidth || innerWidth || 0, h = cv.clientHeight || innerHeight || 0;
+  if (w < 10 || h < 10) return;
+  const d = min(devicePixelRatio || 1, 2);
+  olcek = max(0.05, min(h / 540, w / 540)); VW = w / olcek; VH = h / olcek; dikey = h > w;
   GY = dikey ? VH * .71 : VH - 118;
-  cv.width = Math.round(w * d); cv.height = Math.round(h * d);
+  cv.width = max(1, Math.round(w * d)); cv.height = max(1, Math.round(h * d));
   karanlikCv.width = max(1, Math.round(w * 0.5)); karanlikCv.height = max(1, Math.round(h * 0.5));
   olcek *= d;
 }
 addEventListener('resize', boyutla);
-if (window.ResizeObserver) new ResizeObserver(boyutla).observe(cv);
+try { if (window.ResizeObserver) new ResizeObserver(boyutla).observe(cv); } catch (e) {}
 
 /* ================= SES ================= */
 const Ses = (() => {
@@ -581,7 +583,7 @@ function sifirla(menu) {
   $('bossBar').hidden = true;
   yer(menu ? 3000 : 1500);
   if (!menu) {
-    if (kayit.oyun < 2 && !TEST) ogretici(); else yemSira(430, -26, 6);
+    if (kayit.oyun < 2 && !TEST && yarisMod !== 'yaris') ogretici(); else yemSira(430, -26, 6);
     if (TEST === 'sahin') S.sahinBekle = 1.2;
     if (TEST === 'tur2') S.tur = 2;
     if (TEST === 'tur3') S.tur = 3;
@@ -1954,7 +1956,7 @@ function baslaMod(mod) {
   $('duyuru').classList.remove('var'); $('ipucu').classList.remove('var');
   goster(null); cv.focus({preventScroll: true});
   if (!TEST && parent !== window) {
-    parent.postMessage({ type: 'limonata:basladi', mod: yarisMod, tarih: yarisTarih, oyunId: aktifOyunId }, '*');
+    try { parent.postMessage({ type: 'limonata:basladi', mod: yarisMod, tarih: yarisTarih, oyunId: aktifOyunId }, '*'); } catch (e) {}
   }
   if (yarisMod === 'yaris') duyur('GÜNÜN YARIŞI!');
   else if (kayit.oyun >= 2 && !TEST) duyur(sec(['Kanatlar hazır!', 'Cik cik, hadi!', 'Bardak boş, haydi!']));
@@ -2032,13 +2034,15 @@ function bitir() {
   if (yeni) Ses.cal('rekor');
   if (oynandi && !TEST && !bitisGonderildi && parent !== window) {
     bitisGonderildi = true;
-    parent.postMessage({
-      type: 'limonata:bitti',
-      skor: p, rekor: kayit.rekor, yarisRekor: kayit.yarisRekor || 0,
-      mesafe, yem: S.yem, mod: yarisMod, tarih: yarisTarih,
-      oyunId: aktifOyunId, parkurSurum: PARKUR_SURUM, tur: S.tur || 1,
-      dagilim: dag, araPuan: S.araPuan || {}, hayalet: isYaris ? hayaletOrnek.slice(0, 3600) : []
-    }, '*');
+    try {
+      parent.postMessage({
+        type: 'limonata:bitti',
+        skor: p, rekor: kayit.rekor, yarisRekor: kayit.yarisRekor || 0,
+        mesafe, yem: S.yem, mod: yarisMod, tarih: yarisTarih,
+        oyunId: aktifOyunId, parkurSurum: PARKUR_SURUM, tur: S.tur || 1,
+        dagilim: dag, araPuan: S.araPuan || {}, hayalet: isYaris ? hayaletOrnek.slice(0, 3600) : []
+      }, '*');
+    } catch (e) {}
   }
 }
 
@@ -2060,7 +2064,9 @@ $('devam').onclick = devamEt; $('molaBtn').onclick = molaVer; $('molaAna').oncli
 window.addEventListener('message', e => {
   if (e.source !== parent) return;
   const d = e.data;
-  if (!d || typeof d !== 'object' || d.type !== 'limonata:meydan') return;
+  if (!d || typeof d !== 'object') return;
+  if (d.type === 'limonata:boyutla') { boyutla(); return; }
+  if (d.type !== 'limonata:meydan') return;
   if (d.parkurSurum !== PARKUR_SURUM) return;
   const tarih = typeof d.tarih === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.tarih) ? d.tarih : bugunTR();
   const tohum = typeof d.tohum === 'string' && d.tohum.length <= 80 ? d.tohum : `limonata|${PARKUR_SURUM}|${tarih}`;
@@ -2079,13 +2085,15 @@ window.addEventListener('message', e => {
 });
 modButonGuncelle();
 if (parent !== window && !TEST) {
-  setTimeout(() => { parent.postMessage({ type: 'limonata:hazir', surum: '3.0', parkurSurum: PARKUR_SURUM }, '*'); }, 80);
+  setTimeout(() => { try { parent.postMessage({ type: 'limonata:hazir', surum: '3.0', parkurSurum: PARKUR_SURUM }, '*'); } catch (e) {} }, 80);
 }
 $('sesBtn').onclick = () => { sesDegis(); cv.focus({preventScroll: true}); };
 
 let onceki = 0;
 function dongu(t) {
   requestAnimationFrame(dongu);
+  const cw = cv.clientWidth || innerWidth, ch = cv.clientHeight || innerHeight;
+  if (cw > 0 && ch > 0 && (cv.width < 10 || cv.height < 10)) boyutla();
   const dt = min((t - onceki) / 1000 || 0, .05); onceki = t;
   if (durum === 'bitis') zaman += dt;
   else if (durum !== 'mola') { const n = max(1, Math.ceil(dt * 120)); for (let i = 0; i < n && durum !== 'bitis'; i++) guncelle(dt / n); }
