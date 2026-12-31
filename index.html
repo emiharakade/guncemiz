@@ -1002,7 +1002,11 @@
     .cal-dot.q { background: var(--sky-deep); }
     .cal-dot.t { background: var(--caramel); }
     .cal-dot.m { background: var(--espresso); }
-    .cal-day.selected .cal-dot { background: rgba(255, 255, 255, 0.85); }
+    .cal-dot.partial-dot { background: transparent; border: 1.5px solid var(--sky-deep); box-sizing: border-box; }
+    .cal-dot.t.partial-dot { border-color: var(--caramel); }
+    .cal-day.selected .cal-dot { background: rgba(255, 255, 255, 0.85); border-color: rgba(255, 255, 255, 0.85); }
+    .cal-day.selected .cal-dot.partial-dot { background: transparent; border-color: rgba(255, 255, 255, 0.85); }
+    .entry-time { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 11px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 
     /* Liste / Arşiv Öğeleri */
     .season-row {
@@ -1598,6 +1602,116 @@
       cursor: pointer;
     }
 
+    /* Bağımsız "Bir mesaj bırak" Bölümü */
+    .note-box-card {
+      margin-top: 22px;
+      background: linear-gradient(160deg, var(--surface) 0%, var(--surface-warm) 100%);
+      border: 1px solid var(--border);
+    }
+    .note-live-stamp {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 10px;
+    }
+    .note-tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .note-tag {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink-secondary);
+      padding: 5px 11px;
+      border-radius: var(--r-pill);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .note-tag.selected {
+      background: var(--sky-deep);
+      border-color: var(--sky-deep);
+      color: #FFFFFF;
+    }
+    [data-theme="dark"] .note-tag.selected { color: #11181F; }
+    .note-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .note-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3.5px solid var(--espresso);
+      border-radius: var(--r-md);
+      padding: 12px 14px;
+      box-shadow: var(--shadow-xs);
+    }
+    .note-item.partner {
+      background: linear-gradient(180deg, var(--surface-blue) 0%, var(--surface) 100%);
+      border-color: var(--sky-border);
+      border-left-color: var(--sky-deep);
+    }
+    .note-item-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+    .note-author {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--espresso);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .note-item.partner .note-author { color: var(--sky-deep); }
+    .note-pill {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: var(--r-pill);
+      background: var(--caramel-soft);
+      color: var(--caramel);
+      text-transform: none;
+      letter-spacing: 0;
+    }
+    .note-item.partner .note-pill {
+      background: var(--sky-soft);
+      color: var(--sky-deep);
+    }
+    .note-body {
+      margin: 0;
+      font-size: 14.5px;
+      line-height: 1.48;
+      color: var(--ink);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .note-del-btn {
+      border: 0;
+      background: transparent;
+      color: var(--ink-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .note-del-btn:hover { color: #b44b3c; background: rgba(180, 75, 60, 0.08); }
   </style>
 </head>
 <body>
@@ -1746,12 +1860,12 @@
   </div>
 
   <div id="logout-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="logout-modal-title">
-    <div class="modal-card" style="max-width:360px;text-align:center;">
+    <div class="modal" style="max-width:360px;text-align:center;">
       <h3 id="logout-modal-title" style="margin:0 0 8px;font-family:var(--font-serif);font-size:22px;">Çıkış yapmak istiyor musun?</h3>
       <p id="logout-modal-desc" class="small-muted" style="margin:0 0 18px;line-height:1.45;"></p>
       <div style="display:flex;gap:10px;justify-content:center;">
-        <button type="button" id="btn-logout-cancel" class="btn secondary" style="flex:1;min-height:44px;">Vazgeç</button>
-        <button type="button" id="btn-logout-confirm" class="btn primary" style="flex:1;min-height:44px;">Çıkış yap</button>
+        <button type="button" id="btn-logout-cancel" class="btn btn-soft" style="flex:1;min-height:44px;">Vazgeç</button>
+        <button type="button" id="btn-logout-confirm" class="btn btn-espresso" style="flex:1;min-height:44px;">Çıkış yap</button>
       </div>
     </div>
   </div>
@@ -1860,7 +1974,8 @@
       compass: `<svg class="svg-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`,
       pin: `<svg class="svg-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`,
       download: `<svg class="svg-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
-      upload: `<svg class="svg-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`
+      upload: `<svg class="svg-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
+      mail: `<svg class="svg-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><polyline points="22,6 12,13 2,6"/></svg>`
     };
 
     /* =========================================================================
@@ -1907,14 +2022,20 @@
       selectedDay: 1,
       calMonthOffset: 0,
       forestSeasonId: null,
-      myUid: "demo-me",
-      partnerUid: "demo-partner",
+      myUid: isFirebaseConfigured() ? "" : "demo-me",
+      partnerUid: isFirebaseConfigured() ? "" : "demo-partner",
       myEmail: "",
       user: null,
       db: null,
       auth: null,
       fb: null,
       unsubs: [],
+      dayUnsubs: [],
+      partnerSummaryLoadedKey: "",
+      partnerSummaryInFlight: false,
+      partnerSummaryCheckedDays: new Set(),
+      quickNoteTag: "",
+      showAllQuickNotes: false,
       syncState: isFirebaseConfigured() ? "syncing" : "demo",
       flappySyncError: "",
       gameHistoryFilter: "all",
@@ -1962,6 +2083,29 @@
     function todayYMDLocal() {
       const now = new Date();
       return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    }
+    function formatTimestampTR(ts, fallbackText = "") {
+      if (typeof ts === "number" && Number.isFinite(ts) && ts > 0) {
+        const dt = new Date(ts);
+        if (!Number.isNaN(dt.getTime())) {
+          const dd = dt.getDate();
+          const mm = MONTHS_TR[dt.getMonth()];
+          const yyyy = dt.getFullYear();
+          const hh = String(dt.getHours()).padStart(2, "0");
+          const mi = String(dt.getMinutes()).padStart(2, "0");
+          return `${dd} ${mm} ${yyyy} · ${hh}:${mi}`;
+        }
+      }
+      return fallbackText ? String(fallbackText) : "";
+    }
+    function renderEntryTime(rec, prefix = "Kayıt") {
+      if (!rec) return "";
+      const txt = formatTimestampTR(rec.updatedAt || rec.createdAt, rec.savedAtText || "");
+      if (!txt) return "";
+      const created = rec.createdAt && rec.updatedAt && Math.abs(rec.updatedAt - rec.createdAt) >= 60000
+        ? ` (ilk: ${formatTimestampTR(rec.createdAt)})`
+        : "";
+      return `<div class="entry-time">${escapeHTML(prefix)}: ${escapeHTML(txt)}${escapeHTML(created)}</div>`;
     }
     function diffDays(startYMD, endYMD) {
       return Math.round((parseYMD(endYMD).getTime() - parseYMD(startYMD).getTime()) / 86400000);
@@ -2389,10 +2533,31 @@
        6. VERİ YAZMA (Yerel + Offline Kuyruk + Firestore)
        ========================================================================= */
     async function writeDocData(seasonId, dayNum, bucket, payload, statusPatch) {
-      const uid = state.myUid;
-      const stamped = { ...payload, updatedAt: Date.now(), authorEmail: state.myEmail || "demo@local" };
+      const uid = state.myUid || (state.user ? state.user.uid : "");
+      if (!uid) {
+        showToast("Oturum doğrulanamadı; lütfen tekrar giriş yapın.");
+        return;
+      }
+      if (state.mode === "firebase" && state.user && uid !== state.user.uid) {
+        showToast("Hesap çakışması engellendi; lütfen sayfayı yenileyin.");
+        return;
+      }
+      const now = Date.now();
+      const prev = getDayRecord(seasonId, dayNum, bucket, uid);
+      const createdAt = (prev && typeof prev.createdAt === "number" && prev.createdAt > 0)
+        ? prev.createdAt
+        : ((prev && typeof prev.updatedAt === "number" && prev.updatedAt > 0) ? prev.updatedAt : now);
+      const savedAtText = formatTimestampTR(now);
+      const stamped = {
+        ...payload,
+        createdAt,
+        updatedAt: now,
+        savedAtText,
+        authorUid: uid,
+        authorEmail: state.myEmail || (state.user?.email ? state.user.email.trim().toLowerCase() : "demo@local")
+      };
       setDayRecordLocal(seasonId, dayNum, bucket, uid, stamped);
-      if (statusPatch) setDayStatusLocal(seasonId, dayNum, uid, statusPatch);
+      if (statusPatch) setDayStatusLocal(seasonId, dayNum, uid, { ...statusPatch, updatedAt: now });
 
       if (state.mode === "firebase" && state.db && state.user) {
         const op = { seasonId, dayNum, bucket, uid, payload: stamped, statusPatch: statusPatch || null };
@@ -2423,7 +2588,9 @@
       const { doc, setDoc } = state.fb;
       state.syncState = "syncing"; updateSyncUI();
       try {
-        if (op.kind === "weekGame") {
+        if (op.kind === "quickNotes") {
+          await setDoc(doc(state.db, "meta", `notes_${op.uid}`), op.payload, { merge: false });
+        } else if (op.kind === "weekGame") {
           await setDoc(doc(state.db, "seasons", op.seasonId, "weeks", String(op.weekNum), "games", op.uid), op.payload, { merge: true });
         } else {
           await setDoc(doc(state.db, "seasons", op.seasonId, "days", String(op.dayNum), op.bucket, op.uid), op.payload, { merge: true });
@@ -2449,7 +2616,9 @@
       for (const op of q) {
         try {
           const { doc, setDoc } = state.fb;
-          if (op.kind === "weekGame") {
+          if (op.kind === "quickNotes") {
+            await setDoc(doc(state.db, "meta", `notes_${op.uid}`), op.payload, { merge: false });
+          } else if (op.kind === "weekGame") {
             await setDoc(doc(state.db, "seasons", op.seasonId, "weeks", String(op.weekNum), "games", op.uid), op.payload, { merge: true });
           } else {
             await setDoc(doc(state.db, "seasons", op.seasonId, "days", String(op.dayNum), op.bucket, op.uid), op.payload, { merge: true });
@@ -2500,6 +2669,175 @@
 
       el.className = "notice-bar hidden";
       el.innerHTML = "";
+    }
+
+    const QUICK_NOTE_TAGS = ["Özledim", "Teşekkür", "Sürpriz", "İyi ki varsın"];
+
+    function getQuickNotesMap() {
+      state.store.quickNotes = state.store.quickNotes || {};
+      return state.store.quickNotes;
+    }
+
+    function getMergedQuickNotes() {
+      const map = getQuickNotesMap();
+      const all = [];
+      for (const [uid, docData] of Object.entries(map)) {
+        const items = Array.isArray(docData?.items) ? docData.items : [];
+        items.forEach(item => {
+          if (!item || typeof item.text !== "string" || !item.text.trim()) return;
+          all.push({
+            ...item,
+            authorUid: item.authorUid || uid,
+            authorName: item.authorName || resolveLabelByUid(uid, docData)
+          });
+        });
+      }
+      all.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+      return all;
+    }
+
+    async function saveMyQuickNotesDoc(items) {
+      const uid = state.myUid || (state.user ? state.user.uid : "");
+      if (!uid) {
+        showToast("Oturum doğrulanamadı; lütfen tekrar giriş yapın.");
+        return false;
+      }
+      if (state.mode === "firebase" && state.user && uid !== state.user.uid) {
+        showToast("Hesap çakışması engellendi; lütfen sayfayı yenileyin.");
+        return false;
+      }
+      const email = state.myEmail || (state.user?.email ? state.user.email.trim().toLowerCase() : "demo@local");
+      const name = getMyDisplayName();
+      const payload = {
+        uid,
+        email,
+        name,
+        updatedAt: Date.now(),
+        items: items.slice(0, 200)
+      };
+      getQuickNotesMap()[uid] = payload;
+      saveStore();
+
+      if (state.mode === "firebase" && state.db && state.user) {
+        const op = { kind: "quickNotes", uid, payload };
+        if (!navigator.onLine) {
+          const q = loadQueue(); q.push(op); saveQueue(q);
+          state.syncState = "offline"; updateSyncUI(); return true;
+        }
+        await pushOperationToFirestore(op);
+      }
+      return true;
+    }
+
+    function buildQuickNotesSectionHTML() {
+      const notes = getMergedQuickNotes();
+      const visible = state.showAllQuickNotes ? notes : notes.slice(0, 4);
+      const partnerName = getPartnerDisplayName();
+      const nowStamp = formatTimestampTR(Date.now());
+      return `
+        <section class="card accent-espresso note-box-card" id="quick-notes-section" aria-label="Bir mesaj bırak">
+          <div class="card-top" style="margin-bottom:8px;">
+            <span class="eyebrow-badge espresso">${ICO.mail} Bir mesaj bırak</span>
+            <span class="state-chip">Günlerden bağımsız</span>
+          </div>
+          <h3 class="prompt-title md" style="margin-bottom:6px;">${escapeHTML(partnerName)} için küçük bir not</h3>
+          <div class="note-live-stamp">Gönderim zamanı otomatik işlenir · ${escapeHTML(nowStamp)}</div>
+          <div class="note-tag-row" id="quick-note-tags">
+            ${QUICK_NOTE_TAGS.map(t => `<button type="button" class="note-tag ${state.quickNoteTag === t ? "selected" : ""}" data-tag="${escapeHTML(t)}">${escapeHTML(t)}</button>`).join("")}
+          </div>
+          <div class="field" style="margin-bottom:10px;">
+            <textarea id="inp-quick-note" rows="2" placeholder="Aklından geçeni, o anki hissini veya minik bir sürpriz notu bırak..."></textarea>
+          </div>
+          <button type="button" class="btn btn-espresso btn-block" id="btn-send-quick-note">Mesajı Bırak</button>
+
+          ${notes.length ? `
+            <div class="note-list">
+              ${visible.map(n => {
+                const isMine = n.authorUid === state.myUid;
+                const timeTxt = formatTimestampTR(n.createdAt, n.savedAtText || "");
+                return `
+                  <article class="note-item ${isMine ? "" : "partner"}">
+                    <div class="note-item-head">
+                      <span class="note-author">
+                        ${escapeHTML(n.authorName || (isMine ? getMyDisplayName() : partnerName))}
+                        ${n.tag ? `<span class="note-pill">${escapeHTML(n.tag)}</span>` : ""}
+                      </span>
+                      ${isMine ? `<button type="button" class="note-del-btn" data-del-note="${escapeHTML(n.id)}">Sil</button>` : ""}
+                    </div>
+                    <p class="note-body">${escapeHTML(n.text)}</p>
+                    ${timeTxt ? `<div class="entry-time">${escapeHTML(timeTxt)}</div>` : ""}
+                  </article>
+                `;
+              }).join("")}
+            </div>
+            ${notes.length > 4 ? `
+              <button type="button" class="btn btn-soft btn-sm btn-block" id="btn-toggle-quick-notes" style="margin-top:10px;">
+                ${state.showAllQuickNotes ? "Daha az göster" : `Tüm mesajları gör (${notes.length})`}
+              </button>
+            ` : ""}
+          ` : `
+            <div class="small-muted" style="margin-top:12px;text-align:center;">Henüz bırakılmış bir mesaj yok. İlk notu sen yazabilirsin.</div>
+          `}
+        </section>
+      `;
+    }
+
+    function bindQuickNotesHandlers(root) {
+      root.querySelectorAll("#quick-note-tags .note-tag").forEach(btn => {
+        btn.onclick = () => {
+          const t = btn.dataset.tag;
+          state.quickNoteTag = state.quickNoteTag === t ? "" : t;
+          root.querySelectorAll("#quick-note-tags .note-tag").forEach(b => b.classList.toggle("selected", b.dataset.tag === state.quickNoteTag));
+        };
+      });
+      const sendBtn = root.querySelector("#btn-send-quick-note");
+      if (sendBtn) {
+        sendBtn.onclick = async () => {
+          const inp = root.querySelector("#inp-quick-note");
+          const msg = (inp?.value || "").trim();
+          if (!msg) return showToast("Lütfen önce mesajını yaz.");
+          const now = Date.now();
+          const uid = state.myUid;
+          const myDoc = getQuickNotesMap()[uid] || { items: [] };
+          const items = Array.isArray(myDoc.items) ? [...myDoc.items] : [];
+          items.unshift({
+            id: `qn-${now}-${Math.random().toString(36).slice(2, 7)}`,
+            text: msg.slice(0, 1200),
+            tag: state.quickNoteTag || "",
+            createdAt: now,
+            savedAtText: formatTimestampTR(now),
+            authorUid: uid,
+            authorEmail: state.myEmail || (state.user?.email ? state.user.email.trim().toLowerCase() : "demo@local"),
+            authorName: getMyDisplayName()
+          });
+          state.quickNoteTag = "";
+          const ok = await saveMyQuickNotesDoc(items);
+          if (ok) {
+            showToast("Mesajın tarih ve saatle bırakıldı.");
+            renderTodayTab();
+          }
+        };
+      }
+      root.querySelectorAll("[data-del-note]").forEach(btn => {
+        btn.onclick = async () => {
+          const id = btn.dataset.delNote;
+          const uid = state.myUid;
+          const myDoc = getQuickNotesMap()[uid] || { items: [] };
+          const next = (Array.isArray(myDoc.items) ? myDoc.items : []).filter(it => it?.id !== id);
+          const ok = await saveMyQuickNotesDoc(next);
+          if (ok) {
+            showToast("Mesajın silindi.");
+            renderTodayTab();
+          }
+        };
+      });
+      const toggleBtn = root.querySelector("#btn-toggle-quick-notes");
+      if (toggleBtn) {
+        toggleBtn.onclick = () => {
+          state.showAllQuickNotes = !state.showAllQuickNotes;
+          renderTodayTab();
+        };
+      }
     }
 
     function renderTodayTab() {
@@ -2584,10 +2922,11 @@
           <h2 class="prompt-title md" style="margin-bottom:6px;">Bu gün henüz kilitli</h2>
           <p class="small-muted" style="max-width:340px;margin:0 auto 16px;">Gelecek günlerin ve Ocak ayından sonraki bölümlerin soruları ile görevleri zamanı geldiğinde otomatik olarak açılır.</p>
           <button class="btn btn-espresso" id="btn-back-to-unlocked">Bugüne Dön</button>
-        </section>`;
+        </section>` + buildQuickNotesSectionHTML();
         root.innerHTML = html;
-        root.querySelector("#btn-prev-day").onclick = () => { state.selectedDay--; renderTodayTab(); };
-        root.querySelector("#btn-next-day").onclick = () => { if (!nextLocked) { state.selectedDay++; renderTodayTab(); } };
+        bindQuickNotesHandlers(root);
+        root.querySelector("#btn-prev-day").onclick = () => { state.selectedDay--; if (state.mode === "firebase") attachPartnerDayListeners(season.id, state.selectedDay); renderTodayTab(); };
+        root.querySelector("#btn-next-day").onclick = () => { if (!nextLocked) { state.selectedDay++; if (state.mode === "firebase") attachPartnerDayListeners(season.id, state.selectedDay); renderTodayTab(); } };
         root.querySelector("#seg-apart").onclick = () => { state.panelMode = "apart"; renderTodayTab(); };
         root.querySelector("#seg-together").onclick = () => { state.panelMode = "together"; renderTodayTab(); };
         root.querySelector("#btn-back-to-unlocked").onclick = () => {
@@ -2596,6 +2935,7 @@
             showToast("İlk gün 1 Ocak 2027’de açılacak.");
           } else {
             state.selectedDay = target;
+            if (state.mode === "firebase") attachPartnerDayListeners(season.id, state.selectedDay);
             renderTodayTab();
           }
         };
@@ -2631,6 +2971,7 @@
           <button class="btn btn-espresso btn-block" id="btn-save-question">
             ${myQDone ? "Cevabımı ve Tahminimi Güncelle" : "Cevabımı ve Tahminimi Kaydet"}
           </button>
+          ${myQDone ? renderEntryTime(myQ, "Kaydedildi") : ""}
 
           <div class="reveal-panel ${qUnlocked ? "unlocked" : ""}">
             ${qUnlocked ? `
@@ -2644,6 +2985,7 @@
                   <p class="quote-val">${escapeHTML(myQ.answer)}</p>
                   <div class="quote-lbl">Tahmini</div>
                   <p class="quote-val">${escapeHTML(myQ.guess)}</p>
+                  ${renderEntryTime(myQ, "Tarih/Saat")}
                 </div>
                 <div class="quote-card partner">
                   <div class="quote-who">${escapeHTML(partnerName)}</div>
@@ -2651,6 +2993,7 @@
                   <p class="quote-val">${escapeHTML(paQ.answer)}</p>
                   <div class="quote-lbl">Tahmini</div>
                   <p class="quote-val">${escapeHTML(paQ.guess)}</p>
+                  ${renderEntryTime(paQ, "Tarih/Saat")}
                 </div>
               </div>
 
@@ -2669,7 +3012,7 @@
               </div>
               <div class="small-muted" style="margin-top:11px;">
                 ${rUnlocked
-                  ? `<strong style="color:var(--ink);">${escapeHTML(partnerName)} sana ${paR.score} puan verdi.</strong> ${Number(myR.score) === 3 && Number(paR.score) === 3 ? " · Çift Tam İsabet! İkinize de +2 bonus." : ""}`
+                  ? `<strong style="color:var(--ink);">${escapeHTML(partnerName)} sana ${paR.score} puan verdi.</strong> ${Number(myR.score) === 3 && Number(paR.score) === 3 ? " · Çift Tam İsabet! İkinize de +2 bonus." : ""}${renderEntryTime(paR, "Puan zamanı")}`
                   : myR
                     ? `Puanın kaydedildi (${myR.score}). ${paRDone ? "" : `${escapeHTML(partnerName)} henüz puan vermedi.`}`
                     : paRDone
@@ -2717,6 +3060,7 @@
             <textarea id="inp-task-note" placeholder="Görevle ilgili küçük bir izlenim veya anı bırak...">${escapeHTML(myT?.note || "")}</textarea>
           </div>
           <button class="btn btn-soft btn-block" id="btn-save-task-note">Görev Notunu Kaydet</button>
+          ${(myTDone || myT?.note) ? renderEntryTime(myT, "Kaydedildi") : ""}
 
           <div class="reveal-panel ${tUnlocked ? "unlocked" : ""}">
             ${tUnlocked ? `
@@ -2724,6 +3068,7 @@
                 ${ICO.check} ${escapeHTML(partnerName)} da bugünkü görevi tamamladı
               </div>
               <p class="quote-val" style="margin-top:6px;">${paT.note ? escapeHTML(paT.note) : `<span class="small-muted">Not bırakmadı.</span>`}</p>
+              ${renderEntryTime(paT, "Tarih/Saat")}
             ` : `
               <div class="lock-banner">
                 <div class="lock-icon">${ICO.lock}</div>
@@ -2808,6 +3153,7 @@
             <textarea id="inp-met-note" placeholder="Aklımda en çok kalan an veya bir sonraki buluşmaya küçük bir not...">${escapeHTML(myM?.note || "")}</textarea>
           </div>
           <button class="btn btn-espresso btn-block" id="btn-save-met">Anımı Kaydet</button>
+          ${(myM && (myM.met || myM.note || myM.location || myM.activities)) ? renderEntryTime(myM, "Kaydedildi") : ""}
 
           ${paM && (paM.met || paM.note || paM.location || paM.activities) ? `
             <div class="reveal-panel unlocked">
@@ -2818,16 +3164,19 @@
               ${paM.location ? `<div style="display:flex;align-items:center;gap:6px;font-size:13.5px;color:var(--ink-secondary);margin-bottom:5px;">${ICO.pin}<span><strong>Gidilen yer:</strong> ${escapeHTML(paM.location)}</span></div>` : ""}
               ${paM.activities ? `<div class="quote-val" style="margin-bottom:5px;"><strong>Yapılanlar:</strong> ${escapeHTML(paM.activities)}</div>` : ""}
               ${paM.note ? `<p class="quote-val">${escapeHTML(paM.note)}</p>` : ""}
+              ${renderEntryTime(paM, "Tarih/Saat")}
             </div>
           ` : ""}
         </section>
         `;
       }
 
+      html += buildQuickNotesSectionHTML();
       root.innerHTML = html;
+      bindQuickNotesHandlers(root);
 
-      root.querySelector("#btn-prev-day").onclick = () => { state.selectedDay--; renderTodayTab(); };
-      root.querySelector("#btn-next-day").onclick = () => { state.selectedDay++; renderTodayTab(); };
+      root.querySelector("#btn-prev-day").onclick = () => { state.selectedDay--; if (state.mode === "firebase") attachPartnerDayListeners(season.id, state.selectedDay); renderTodayTab(); };
+      root.querySelector("#btn-next-day").onclick = () => { state.selectedDay++; if (state.mode === "firebase") attachPartnerDayListeners(season.id, state.selectedDay); renderTodayTab(); };
       root.querySelector("#seg-apart").onclick = () => { state.panelMode = "apart"; renderTodayTab(); };
       root.querySelector("#seg-together").onclick = () => { state.panelMode = "together"; renderTodayTab(); };
 
@@ -2856,7 +3205,7 @@
           const nextDone = !myTDone;
           const note = root.querySelector("#inp-task-note").value.trim();
           await writeDocData(season.id, d, "taskEntries", { done: nextDone, note }, { tDone: nextDone });
-          if (state.mode === "firebase" && nextDone) attachPartnerDayListeners(season.id, d);
+          if (state.mode === "firebase") attachPartnerDayListeners(season.id, d);
           showToast(nextDone ? "Görev tamamlandı." : "Görev işareti kaldırıldı.");
           renderAll();
         };
@@ -2897,7 +3246,11 @@
           const location = root.querySelector("#inp-met-loc").value.trim();
           const activities = root.querySelector("#inp-met-activities").value.trim();
           const note = root.querySelector("#inp-met-note").value.trim();
-          await writeDocData(season.id, d, "togetherNotes", { met: Boolean(myM?.met || note || location || activities), location, activities, mood: currentMood, note }, { mDone: true });
+          const hasMet = Boolean(myM?.met || note || location || activities);
+          if (!hasMet && !currentMood) {
+            return showToast("Lütfen en az bir anı bilgisi yaz veya buluştuğunuzu işaretle.");
+          }
+          await writeDocData(season.id, d, "togetherNotes", { met: hasMet, location, activities, mood: currentMood, note }, { mDone: hasMet });
           showToast("Ortak anı notun kaydedildi.");
           renderAll();
         };
@@ -3461,6 +3814,7 @@
       const daysInMonth = new Date(Date.UTC(viewYear, viewMonth + 1, 0)).getUTCDate();
 
       let cellsHTML = "";
+      let monthCompleteDays = 0;
       for (let i = 0; i < firstWeekday; i++) cellsHTML += `<div class="cal-empty"></div>`;
       for (let dom = 1; dom <= daysInMonth; dom++) {
         const ymd = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(dom).padStart(2, "0")}`;
@@ -3481,13 +3835,14 @@
         const qAny = Boolean(mySt.qDone || paSt.qDone || getDayRecord(season.id, dIdx, "questionAnswers", state.myUid) || getDayRecord(season.id, dIdx, "questionAnswers", state.partnerUid));
         const tAny = Boolean(mySt.tDone || paSt.tDone || getDayRecord(season.id, dIdx, "taskEntries", state.myUid)?.done || getDayRecord(season.id, dIdx, "taskEntries", state.partnerUid)?.done);
         const met = Boolean(getDayRecord(season.id, dIdx, "togetherNotes", state.myUid)?.met || getDayRecord(season.id, dIdx, "togetherNotes", state.partnerUid)?.met);
+        if (qDone && tDone) monthCompleteDays++;
         const cls = (qDone && tDone) ? "complete" : (qAny || tAny) ? "partial" : "";
         cellsHTML += `
           <button class="cal-day ${cls} ${ymd === todayYMD ? "today" : ""} ${dIdx === state.selectedDay ? "selected" : ""}" data-day="${dIdx}">
             <span>${dom}</span>
             <span class="cal-dots">
-              ${qDone ? `<span class="cal-dot q"></span>` : ""}
-              ${tDone ? `<span class="cal-dot t"></span>` : ""}
+              ${qDone ? `<span class="cal-dot q"></span>` : qAny ? `<span class="cal-dot q partial-dot"></span>` : ""}
+              ${tDone ? `<span class="cal-dot t"></span>` : tAny ? `<span class="cal-dot t partial-dot"></span>` : ""}
               ${met ? `<span class="cal-dot m"></span>` : ""}
             </span>
           </button>
@@ -3527,7 +3882,7 @@
             <button class="nav-circle" id="btn-prev-month" ${state.calMonthOffset <= 0 ? "disabled" : ""} aria-label="Önceki ay">${ICO.chevL}</button>
             <div style="text-align:center;">
               <div class="month-title">${MONTHS_TR[viewMonth]} ${viewYear}</div>
-              <div class="small-muted">${stats.completeDays} tamamlanan gün · ${stats.gamesPlayedCount}/${stats.totalWeeks} oyun</div>
+              <div class="small-muted">Bu ay: ${monthCompleteDays} tamamlanan gün · Sezon: ${stats.gamesPlayedCount}/${stats.totalWeeks} oyun</div>
             </div>
             <button class="nav-circle" id="btn-next-month" ${state.calMonthOffset >= monthsCount - 1 ? "disabled" : ""} aria-label="Sonraki ay">${ICO.chevR}</button>
           </div>
@@ -3540,6 +3895,7 @@
             <span style="display:inline-flex;align-items:center;gap:5px;"><span class="cal-dot t" style="width:7px;height:7px;"></span>Görev</span>
             <span style="display:inline-flex;align-items:center;gap:5px;"><span class="cal-dot m" style="width:7px;height:7px;"></span>Yan Yana</span>
           </div>
+          <div class="small-muted" style="text-align:center;font-size:11px;margin-top:6px;">Dolu nokta: ikiniz de tamamladı · Halka: tek taraf</div>
         </section>
       `;
 
@@ -3548,6 +3904,7 @@
       root.querySelectorAll(".cal-day[data-day]").forEach(btn => {
         btn.onclick = () => {
           state.selectedDay = Number(btn.dataset.day);
+          if (state.mode === "firebase") attachPartnerDayListeners(season.id, state.selectedDay);
           switchTab("today");
         };
       });
@@ -3721,13 +4078,20 @@
     /* =========================================================================
        9. FIREBASE AUTH + FIRESTORE BAĞLANTISI
        ========================================================================= */
+    function clearPartnerDayListeners() {
+      (state.dayUnsubs || []).forEach(fn => { try { fn(); } catch (e) {} });
+      state.dayUnsubs = [];
+    }
+
     function clearDayListeners() {
+      clearPartnerDayListeners();
       state.unsubs.forEach(fn => { try { fn(); } catch (e) {} });
       state.unsubs = [];
     }
 
     function attachPartnerDayListeners(seasonId, dayNum) {
-      if (state.mode !== "firebase" || !state.db || !state.partnerUid) return;
+      clearPartnerDayListeners();
+      if (state.mode !== "firebase" || !state.db || !state.partnerUid || state.partnerUid === state.myUid || state.partnerUid === "demo-partner") return;
       const { doc, onSnapshot } = state.fb;
       const myQ = getDayRecord(seasonId, dayNum, "questionAnswers", state.myUid);
       const myT = getDayRecord(seasonId, dayNum, "taskEntries", state.myUid);
@@ -3742,7 +4106,7 @@
             renderAll();
           }
         }, () => {});
-        state.unsubs.push(unsub);
+        state.dayUnsubs.push(unsub);
       };
       safeSub("questionAnswers", Boolean(myQ));
       safeSub("taskEntries", Boolean(myT?.done));
@@ -3750,15 +4114,80 @@
       safeSub("togetherNotes", true);
     }
 
+    async function syncPartnerSummaryDocs(season) {
+      if (state.mode !== "firebase" || !state.db || !state.partnerUid || state.partnerUid === state.myUid || state.partnerUid === "demo-partner") return;
+      const key = `${season.id}|${state.myUid}|${state.partnerUid}`;
+      if (state.partnerSummaryInFlight) return;
+      state.partnerSummaryInFlight = true;
+      const { doc, getDoc } = state.fb;
+      try {
+        const tasks = [];
+        for (const day of season.days) {
+          if (isDayLocked(season, day.d)) continue;
+          const dStr = String(day.d);
+          const myQ = getDayRecord(season.id, day.d, "questionAnswers", state.myUid);
+          const myT = getDayRecord(season.id, day.d, "taskEntries", state.myUid);
+          const myR = getDayRecord(season.id, day.d, "ratings", state.myUid);
+          const paSt = getDayStatus(season.id, day.d, state.partnerUid);
+
+          if (myR && !getDayRecord(season.id, day.d, "ratings", state.partnerUid) && paSt.rDone) {
+            tasks.push(
+              getDoc(doc(state.db, "seasons", season.id, "days", dStr, "ratings", state.partnerUid))
+                .then(s => s.exists() && setDayRecordLocal(season.id, day.d, "ratings", state.partnerUid, s.data()))
+                .catch(() => {})
+            );
+          }
+          if (myQ && !getDayRecord(season.id, day.d, "questionAnswers", state.partnerUid) && paSt.qDone) {
+            tasks.push(
+              getDoc(doc(state.db, "seasons", season.id, "days", dStr, "questionAnswers", state.partnerUid))
+                .then(s => s.exists() && setDayRecordLocal(season.id, day.d, "questionAnswers", state.partnerUid, s.data()))
+                .catch(() => {})
+            );
+          }
+          if (myT?.done && !getDayRecord(season.id, day.d, "taskEntries", state.partnerUid) && paSt.tDone) {
+            tasks.push(
+              getDoc(doc(state.db, "seasons", season.id, "days", dStr, "taskEntries", state.partnerUid))
+                .then(s => s.exists() && setDayRecordLocal(season.id, day.d, "taskEntries", state.partnerUid, s.data()))
+                .catch(() => {})
+            );
+          }
+          const metCheckKey = `${season.id}|${day.d}|${state.partnerUid}`;
+          if (!getDayRecord(season.id, day.d, "togetherNotes", state.partnerUid) && !state.partnerSummaryCheckedDays.has(metCheckKey)) {
+            state.partnerSummaryCheckedDays.add(metCheckKey);
+            tasks.push(
+              getDoc(doc(state.db, "seasons", season.id, "days", dStr, "togetherNotes", state.partnerUid))
+                .then(s => s.exists() && setDayRecordLocal(season.id, day.d, "togetherNotes", state.partnerUid, s.data()))
+                .catch(() => {})
+            );
+          }
+        }
+        if (tasks.length) {
+          await Promise.all(tasks);
+          renderCalendarTab();
+          renderForestTab();
+          if (state.currentTab === "today") renderTodayTab();
+        }
+        state.partnerSummaryLoadedKey = key;
+      } finally {
+        state.partnerSummaryInFlight = false;
+      }
+    }
+
     async function subscribeAllStatus(season) {
       const { collection, onSnapshot, doc, getDoc } = state.fb;
+      const allowedEmails = (window.APP_CONFIG?.allowedEmails || []).map(e => e.trim().toLowerCase());
       const usersUnsub = onSnapshot(collection(state.db, "users"), snap => {
         snap.forEach(d => {
-          state.store.users[d.id] = d.data();
-          if (d.id !== state.myUid) state.partnerUid = d.id;
+          const data = d.data() || {};
+          const docEmail = String(data.email || "").trim().toLowerCase();
+          state.store.users[d.id] = data;
+          if (d.id !== state.myUid && (!state.myEmail || docEmail !== state.myEmail) && (!allowedEmails.length || !docEmail || allowedEmails.includes(docEmail))) {
+            state.partnerUid = d.id;
+          }
         });
         saveStore();
         attachPartnerDayListeners(season.id, state.selectedDay);
+        syncPartnerSummaryDocs(season);
         renderAll();
       });
       state.unsubs.push(usersUnsub);
@@ -3771,14 +4200,23 @@
         saveStore();
       }
 
-      // Flappy skorlarını meta/flappy_{uid} üzerinden canlı dinle (ekstra kural gerekmez)
+      // Flappy skorlarını (meta/flappy_{uid}) ve bağımsız mesajları (meta/notes_{uid}) canlı dinle (ekstra kural gerekmez)
       const flappyUnsub = onSnapshot(collection(state.db, "meta"), snap => {
         state.flappySyncError = "";
         state.store.flappy = state.store.flappy || {};
+        state.store.quickNotes = state.store.quickNotes || {};
+        let notesChanged = false;
         snap.forEach(mDoc => {
           if (mDoc.id.startsWith("flappy_")) {
             const uid = mDoc.id.replace("flappy_", "");
             state.store.flappy[uid] = mDoc.data();
+            if (uid !== state.myUid && (!state.partnerUid || state.partnerUid === "demo-partner")) {
+              state.partnerUid = uid;
+            }
+          } else if (mDoc.id.startsWith("notes_")) {
+            const uid = mDoc.id.replace("notes_", "");
+            state.store.quickNotes[uid] = mDoc.data();
+            notesChanged = true;
             if (uid !== state.myUid && (!state.partnerUid || state.partnerUid === "demo-partner")) {
               state.partnerUid = uid;
             }
@@ -3788,6 +4226,17 @@
         updateAccountChipUI();
         syncLocalLimonataStats();
         if (state.currentTab === "game") renderGameTabScoresOnly();
+        if (notesChanged && state.currentTab === "today") {
+          const sec = document.getElementById("quick-notes-section");
+          const activeEl = document.activeElement;
+          const typingNote = activeEl && activeEl.id === "inp-quick-note";
+          if (sec && !typingNote) {
+            const tmp = document.createElement("div");
+            tmp.innerHTML = buildQuickNotesSectionHTML();
+            sec.replaceWith(tmp.firstElementChild);
+            bindQuickNotesHandlers(document.getElementById("tab-today"));
+          }
+        }
       }, err => {
         console.error("Limonata skor okuma hatası:", err);
         state.flappySyncError = `Skorlar okunamadı (${err?.code || "bağlantı/izin hatası"}).`;
@@ -3800,6 +4249,7 @@
         const sUnsub = onSnapshot(collection(state.db, "seasons", season.id, "days", dStr, "status"), snap => {
           snap.forEach(sDoc => setDayStatusLocal(season.id, day.d, sDoc.id, sDoc.data()));
           if (day.d === state.selectedDay) attachPartnerDayListeners(season.id, day.d);
+          else if (state.partnerUid && state.partnerUid !== state.myUid) syncPartnerSummaryDocs(season);
           renderForestTab();
           renderCalendarTab();
           if (day.d === state.selectedDay) renderTodayTab();
@@ -3884,8 +4334,14 @@
 
       authMod.onAuthStateChanged(state.auth, async user => {
         clearDayListeners();
+        state.partnerUid = "";
+        state.partnerSummaryLoadedKey = "";
+        state.partnerSummaryInFlight = false;
+        state.partnerSummaryCheckedDays = new Set();
         if (!user) {
           state.user = null;
+          state.myUid = "";
+          state.myEmail = "";
           appShell.classList.add("hidden");
           loginScreen.classList.remove("hidden");
           updateAccountChipUI();
