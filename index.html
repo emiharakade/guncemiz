@@ -15,7 +15,7 @@
   <meta name="format-detection" content="telephone=no" />
   <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='42' fill='%233B2A20'/%3E%3Ccircle cx='90' cy='90' r='58' fill='%23F7F1E6' opacity='0.12'/%3E%3Cpath d='M90 132V74' stroke='%23F7F1E6' stroke-width='7' stroke-linecap='round'/%3E%3Cpath d='M90 88C66 88 52 72 52 48c24 0 38 16 38 40Z' fill='%239EC5E8'/%3E%3Cpath d='M90 76c24 0 38-16 38-40-24 0-38 16-38 40Z' fill='%23C89A72'/%3E%3Ccircle cx='90' cy='135' r='5.5' fill='%239EC5E8'/%3E%3C/svg%3E" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%233B2A20'/%3E%3Cpath d='M32 48V26' stroke='%23F7F1E6' stroke-width='3.2' stroke-linecap='round'/%3E%3Cpath d='M32 32C24 32 18 26 18 18c8 0 14 6 14 14Z' fill='%239EC5E8'/%3E%3Cpath d='M32 28c8 0 14-6 14-14-8 0-14 6-14 14Z' fill='%23C89A72'/%3E%3C/svg%3E" />
-  <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22G%C3%BCncemiz%22%2C%22short_name%22%3A%22G%C3%BCncemiz%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%23F7F1E6%22%2C%22theme_color%22%3A%22%233B2A20%22%2C%22lang%22%3A%22tr%22%7D" />
+  <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22G%C3%BCncemiz%22%2C%22short_name%22%3A%22G%C3%BCncemiz%22%2C%22start_url%22%3A%22https%3A%2F%2Femiharakade.github.io%2Fguncemiz%2F%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%23F7F1E6%22%2C%22theme_color%22%3A%22%233B2A20%22%2C%22lang%22%3A%22tr%22%7D" />
 
   <!-- Yazı Tipleri: Editorial Serif + Modern UI Sans -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -2036,6 +2036,10 @@
       partnerSummaryCheckedDays: new Set(),
       quickNoteTag: "",
       showAllQuickNotes: false,
+      metaLoaded: isFirebaseConfigured() ? false : true,
+      drafts: {},
+      sendingQuickNote: false,
+      lastRenderedYMD: "",
       syncState: isFirebaseConfigured() ? "syncing" : "demo",
       flappySyncError: "",
       gameHistoryFilter: "all",
@@ -2588,8 +2592,13 @@
       const { doc, setDoc } = state.fb;
       state.syncState = "syncing"; updateSyncUI();
       try {
-        if (op.kind === "quickNotes") {
-          await setDoc(doc(state.db, "meta", `notes_${op.uid}`), op.payload, { merge: false });
+        if (op.kind === "quickNoteItem") {
+          await setDoc(doc(state.db, "meta", op.docId), op.payload, { merge: true });
+        } else if (op.kind === "quickNoteDelete") {
+          const { deleteDoc } = state.fb;
+          if (deleteDoc) await deleteDoc(doc(state.db, "meta", op.docId));
+        } else if (op.kind === "quickNotes") {
+          await setDoc(doc(state.db, "meta", `notes_${op.uid}`), op.payload, { merge: true });
         } else if (op.kind === "weekGame") {
           await setDoc(doc(state.db, "seasons", op.seasonId, "weeks", String(op.weekNum), "games", op.uid), op.payload, { merge: true });
         } else {
@@ -2616,8 +2625,13 @@
       for (const op of q) {
         try {
           const { doc, setDoc } = state.fb;
-          if (op.kind === "quickNotes") {
-            await setDoc(doc(state.db, "meta", `notes_${op.uid}`), op.payload, { merge: false });
+          if (op.kind === "quickNoteItem") {
+            await setDoc(doc(state.db, "meta", op.docId), op.payload, { merge: true });
+          } else if (op.kind === "quickNoteDelete") {
+            const { deleteDoc } = state.fb;
+            if (deleteDoc) await deleteDoc(doc(state.db, "meta", op.docId));
+          } else if (op.kind === "quickNotes") {
+            await setDoc(doc(state.db, "meta", `notes_${op.uid}`), op.payload, { merge: true });
           } else if (op.kind === "weekGame") {
             await setDoc(doc(state.db, "seasons", op.seasonId, "weeks", String(op.weekNum), "games", op.uid), op.payload, { merge: true });
           } else {
@@ -2677,16 +2691,42 @@
       state.store.quickNotes = state.store.quickNotes || {};
       return state.store.quickNotes;
     }
+    function getQuickNoteItemsMap() {
+      state.store.quickNoteItems = state.store.quickNoteItems || {};
+      return state.store.quickNoteItems;
+    }
 
     function getMergedQuickNotes() {
-      const map = getQuickNotesMap();
+      const seen = new Set();
       const all = [];
-      for (const [uid, docData] of Object.entries(map)) {
+      // Yeni yapı: Her not ayrı belge (meta/note_{uid}_{id}) — toplu silme ve 200 limiti yok
+      for (const [docId, item] of Object.entries(getQuickNoteItemsMap())) {
+        if (!item || typeof item.text !== "string" || !item.text.trim()) continue;
+        const id = item.id || docId;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const uid = item.authorUid || item.uid || "";
+        all.push({
+          ...item,
+          id,
+          _docId: docId,
+          _source: "item",
+          authorUid: uid,
+          authorName: item.authorName || resolveLabelByUid(uid, item)
+        });
+      }
+      // Eski yapı geriye dönük uyumluluk: meta/notes_{uid}
+      for (const [uid, docData] of Object.entries(getQuickNotesMap())) {
         const items = Array.isArray(docData?.items) ? docData.items : [];
         items.forEach(item => {
           if (!item || typeof item.text !== "string" || !item.text.trim()) return;
+          const id = item.id || `legacy-${uid}-${item.createdAt || 0}-${item.text.slice(0, 12)}`;
+          if (seen.has(id)) return;
+          seen.add(id);
           all.push({
             ...item,
+            id,
+            _source: "legacy",
             authorUid: item.authorUid || uid,
             authorName: item.authorName || resolveLabelByUid(uid, docData)
           });
@@ -2696,7 +2736,7 @@
       return all;
     }
 
-    async function saveMyQuickNotesDoc(items) {
+    async function saveSingleQuickNote(noteObj) {
       const uid = state.myUid || (state.user ? state.user.uid : "");
       if (!uid) {
         showToast("Oturum doğrulanamadı; lütfen tekrar giriş yapın.");
@@ -2706,18 +2746,56 @@
         showToast("Hesap çakışması engellendi; lütfen sayfayı yenileyin.");
         return false;
       }
-      const email = state.myEmail || (state.user?.email ? state.user.email.trim().toLowerCase() : "demo@local");
-      const name = getMyDisplayName();
-      const payload = {
-        uid,
-        email,
-        name,
-        updatedAt: Date.now(),
-        items: items.slice(0, 200)
-      };
-      getQuickNotesMap()[uid] = payload;
+      const docId = `note_${uid}_${noteObj.id}`;
+      const payload = { ...noteObj, kind: "quickNote", uid, authorUid: uid, docId };
+      getQuickNoteItemsMap()[docId] = payload;
       saveStore();
 
+      if (state.mode === "firebase" && state.db && state.user) {
+        const op = { kind: "quickNoteItem", docId, uid, payload };
+        if (!navigator.onLine) {
+          const q = loadQueue(); q.push(op); saveQueue(q);
+          state.syncState = "offline"; updateSyncUI(); return true;
+        }
+        await pushOperationToFirestore(op);
+      }
+      return true;
+    }
+
+    async function deleteSingleQuickNote(id) {
+      const uid = state.myUid || (state.user ? state.user.uid : "");
+      if (!uid) return false;
+      // Önce yeni ayrı-belge yapısında ara
+      const itemMap = getQuickNoteItemsMap();
+      const docKey = Object.keys(itemMap).find(k => {
+        const it = itemMap[k];
+        return it && (it.id === id || k === id) && (it.authorUid === uid || it.uid === uid);
+      });
+      if (docKey) {
+        delete itemMap[docKey];
+        saveStore();
+        if (state.mode === "firebase" && state.db && state.user) {
+          const op = { kind: "quickNoteDelete", docId: docKey, uid };
+          if (!navigator.onLine) {
+            const q = loadQueue(); q.push(op); saveQueue(q);
+            state.syncState = "offline"; updateSyncUI(); return true;
+          }
+          await pushOperationToFirestore(op);
+        }
+        return true;
+      }
+      // Eski tek-belge (legacy) yapısındaysa yalnızca bulut verisi yüklendikten sonra sil
+      if (state.mode === "firebase" && !state.metaLoaded) {
+        showToast("Mevcut mesajlar yükleniyor, birkaç saniye sonra tekrar dene.");
+        return false;
+      }
+      const myDoc = getQuickNotesMap()[uid];
+      if (!myDoc || !Array.isArray(myDoc.items)) return false;
+      const next = myDoc.items.filter(it => it?.id !== id);
+      const email = state.myEmail || (state.user?.email ? state.user.email.trim().toLowerCase() : "demo@local");
+      const payload = { uid, email, name: getMyDisplayName(), updatedAt: Date.now(), items: next };
+      getQuickNotesMap()[uid] = payload;
+      saveStore();
       if (state.mode === "firebase" && state.db && state.user) {
         const op = { kind: "quickNotes", uid, payload };
         if (!navigator.onLine) {
@@ -2783,6 +2861,13 @@
     }
 
     function bindQuickNotesHandlers(root) {
+      if (!root) return;
+      const noteInp = root.querySelector("#inp-quick-note");
+      if (noteInp) {
+        const savedDraft = state.drafts["quick-note"];
+        if (typeof savedDraft === "string" && noteInp.value !== savedDraft) noteInp.value = savedDraft;
+        noteInp.addEventListener("input", () => { state.drafts["quick-note"] = noteInp.value; });
+      }
       root.querySelectorAll("#quick-note-tags .note-tag").forEach(btn => {
         btn.onclick = () => {
           const t = btn.dataset.tag;
@@ -2793,41 +2878,51 @@
       const sendBtn = root.querySelector("#btn-send-quick-note");
       if (sendBtn) {
         sendBtn.onclick = async () => {
+          if (state.sendingQuickNote) return;
           const inp = root.querySelector("#inp-quick-note");
           const msg = (inp?.value || "").trim();
           if (!msg) return showToast("Lütfen önce mesajını yaz.");
-          const now = Date.now();
-          const uid = state.myUid;
-          const myDoc = getQuickNotesMap()[uid] || { items: [] };
-          const items = Array.isArray(myDoc.items) ? [...myDoc.items] : [];
-          items.unshift({
-            id: `qn-${now}-${Math.random().toString(36).slice(2, 7)}`,
-            text: msg.slice(0, 1200),
-            tag: state.quickNoteTag || "",
-            createdAt: now,
-            savedAtText: formatTimestampTR(now),
-            authorUid: uid,
-            authorEmail: state.myEmail || (state.user?.email ? state.user.email.trim().toLowerCase() : "demo@local"),
-            authorName: getMyDisplayName()
-          });
-          state.quickNoteTag = "";
-          const ok = await saveMyQuickNotesDoc(items);
-          if (ok) {
-            showToast("Mesajın tarih ve saatle bırakıldı.");
-            renderTodayTab();
+          state.sendingQuickNote = true;
+          sendBtn.disabled = true;
+          const origLabel = sendBtn.textContent;
+          sendBtn.textContent = "Gönderiliyor...";
+          try {
+            const now = Date.now();
+            const uid = state.myUid;
+            const noteObj = {
+              id: `qn-${now}-${Math.random().toString(36).slice(2, 7)}`,
+              text: msg.slice(0, 1200),
+              tag: state.quickNoteTag || "",
+              createdAt: now,
+              savedAtText: formatTimestampTR(now),
+              authorUid: uid,
+              authorEmail: state.myEmail || (state.user?.email ? state.user.email.trim().toLowerCase() : "demo@local"),
+              authorName: getMyDisplayName()
+            };
+            const ok = await saveSingleQuickNote(noteObj);
+            if (ok) {
+              state.quickNoteTag = "";
+              delete state.drafts["quick-note"];
+              showToast("Mesajın tarih ve saatle bırakıldı.");
+              renderTodayTab();
+            }
+          } finally {
+            state.sendingQuickNote = false;
+            sendBtn.disabled = false;
+            sendBtn.textContent = origLabel;
           }
         };
       }
       root.querySelectorAll("[data-del-note]").forEach(btn => {
         btn.onclick = async () => {
-          const id = btn.dataset.delNote;
-          const uid = state.myUid;
-          const myDoc = getQuickNotesMap()[uid] || { items: [] };
-          const next = (Array.isArray(myDoc.items) ? myDoc.items : []).filter(it => it?.id !== id);
-          const ok = await saveMyQuickNotesDoc(next);
+          if (btn.disabled) return;
+          btn.disabled = true;
+          const ok = await deleteSingleQuickNote(btn.dataset.delNote);
           if (ok) {
             showToast("Mesajın silindi.");
             renderTodayTab();
+          } else {
+            btn.disabled = false;
           }
         };
       });
@@ -2838,6 +2933,29 @@
           renderTodayTab();
         };
       }
+    }
+
+    function isTypingInToday() {
+      const el = document.activeElement;
+      if (!el) return false;
+      const tag = (el.tagName || "").toUpperCase();
+      if (tag !== "TEXTAREA" && tag !== "INPUT") return false;
+      const todayEl = document.getElementById("tab-today");
+      return Boolean(todayEl && todayEl.contains(el));
+    }
+    const TODAY_DRAFT_IDS = ["inp-my-answer", "inp-my-guess", "inp-task-note", "inp-game-name", "inp-game-score", "inp-met-loc", "inp-met-activities", "inp-met-note"];
+    function bindAndRestoreTodayDrafts(root, seasonId, dayNum) {
+      if (!root) return;
+      TODAY_DRAFT_IDS.forEach(id => {
+        const el = root.querySelector("#" + id);
+        if (!el) return;
+        const key = `${seasonId}|${dayNum}|${id}`;
+        if (typeof state.drafts[key] === "string") el.value = state.drafts[key];
+        el.addEventListener("input", () => { state.drafts[key] = el.value; });
+      });
+    }
+    function clearTodayDrafts(seasonId, dayNum, ids) {
+      ids.forEach(id => { delete state.drafts[`${seasonId}|${dayNum}|${id}`]; });
     }
 
     function renderTodayTab() {
@@ -3174,6 +3292,7 @@
       html += buildQuickNotesSectionHTML();
       root.innerHTML = html;
       bindQuickNotesHandlers(root);
+      bindAndRestoreTodayDrafts(root, season.id, d);
 
       root.querySelector("#btn-prev-day").onclick = () => { state.selectedDay--; if (state.mode === "firebase") attachPartnerDayListeners(season.id, state.selectedDay); renderTodayTab(); };
       root.querySelector("#btn-next-day").onclick = () => { state.selectedDay++; if (state.mode === "firebase") attachPartnerDayListeners(season.id, state.selectedDay); renderTodayTab(); };
@@ -3186,6 +3305,7 @@
           const guess = root.querySelector("#inp-my-guess").value.trim();
           if (!answer || !guess) return showToast("Lütfen hem kendi cevabını hem tahminini yaz.");
           await writeDocData(season.id, d, "questionAnswers", { answer, guess }, { qDone: true });
+          clearTodayDrafts(season.id, d, ["inp-my-answer", "inp-my-guess"]);
           if (state.mode === "firebase") attachPartnerDayListeners(season.id, d);
           showToast("Cevabın ve tahminin kaydedildi.");
           renderAll();
@@ -3205,6 +3325,7 @@
           const nextDone = !myTDone;
           const note = root.querySelector("#inp-task-note").value.trim();
           await writeDocData(season.id, d, "taskEntries", { done: nextDone, note }, { tDone: nextDone });
+          clearTodayDrafts(season.id, d, ["inp-task-note"]);
           if (state.mode === "firebase") attachPartnerDayListeners(season.id, d);
           showToast(nextDone ? "Görev tamamlandı." : "Görev işareti kaldırıldı.");
           renderAll();
@@ -3213,6 +3334,7 @@
         root.querySelector("#btn-save-task-note").onclick = async () => {
           const note = root.querySelector("#inp-task-note").value.trim();
           await writeDocData(season.id, d, "taskEntries", { done: myTDone, note }, { tDone: myTDone });
+          clearTodayDrafts(season.id, d, ["inp-task-note"]);
           showToast("Görev notun kaydedildi.");
           renderAll();
         };
@@ -3222,6 +3344,7 @@
           const score = root.querySelector("#inp-game-score").value.trim();
           if (!gameName) return showToast("Lütfen oynadığınız oyunun adını yaz.");
           await writeWeekGameData(season.id, weekNum, { gameName, score, loggedDay: d });
+          clearTodayDrafts(season.id, d, ["inp-game-name", "inp-game-score"]);
           showToast(`${weekNum}. hafta oyunu kaydedildi.`);
           renderAll();
         };
@@ -3239,6 +3362,7 @@
           const activities = root.querySelector("#inp-met-activities").value.trim();
           const note = root.querySelector("#inp-met-note").value.trim();
           await writeDocData(season.id, d, "togetherNotes", { met: nextMet, location, activities, mood: currentMood, note }, { mDone: nextMet });
+          clearTodayDrafts(season.id, d, ["inp-met-loc", "inp-met-activities", "inp-met-note"]);
           showToast(nextMet ? "Yan yana günü işaretlendi." : "İşaret kaldırıldı.");
           renderAll();
         };
@@ -3251,6 +3375,7 @@
             return showToast("Lütfen en az bir anı bilgisi yaz veya buluştuğunuzu işaretle.");
           }
           await writeDocData(season.id, d, "togetherNotes", { met: hasMet, location, activities, mood: currentMood, note }, { mDone: hasMet });
+          clearTodayDrafts(season.id, d, ["inp-met-loc", "inp-met-activities", "inp-met-note"]);
           showToast("Ortak anı notun kaydedildi.");
           renderAll();
         };
@@ -3402,11 +3527,50 @@
       return { weekTotal, weekRuns, totalScore, totalMesafe, best, runs, enUzak };
     }
 
+    function serializeHayalet(raw) {
+      if (typeof raw === "string") return raw;
+      if (Array.isArray(raw)) {
+        try { return JSON.stringify(raw.slice(0, 1200)); } catch (e) { return "[]"; }
+      }
+      return "[]";
+    }
+    function parseHayalet(raw) {
+      if (Array.isArray(raw)) return raw.slice(0, 1200);
+      if (typeof raw === "string" && raw.trim()) {
+        try {
+          const parsed = JSON.parse(raw);
+          return Array.isArray(parsed) ? parsed.slice(0, 1200) : [];
+        } catch (e) { return []; }
+      }
+      return [];
+    }
+    function sanitizeFlappyRecordForFirestore(rec, todayKey) {
+      const copy = { ...rec };
+      if (copy.daily && typeof copy.daily === "object") {
+        const nextDaily = {};
+        for (const [k, dVal] of Object.entries(copy.daily)) {
+          if (!dVal || typeof dVal !== "object") continue;
+          // Firestore iç içe dizi desteklemez -> hayalet JSON metni olarak saklanır; eski günlerin hayaleti silinir
+          nextDaily[k] = {
+            ...dVal,
+            hayalet: k === todayKey ? serializeHayalet(dVal.hayalet) : ""
+          };
+        }
+        copy.daily = nextDaily;
+      }
+      return copy;
+    }
+
     async function pushFlappyRecord(uid, rec) {
       if (state.mode !== "firebase" || !state.db || !state.user || !navigator.onLine) return;
+      if (!state.metaLoaded) {
+        console.warn("İlk bulut verisi gelmeden skor yazılmadı (veri kaybı koruması).");
+        return;
+      }
       try {
         const { doc, setDoc } = state.fb;
-        await setDoc(doc(state.db, "meta", `flappy_${uid}`), rec, { merge: true });
+        const safeRec = sanitizeFlappyRecordForFirestore(rec, getTurkeyTodayKey());
+        await setDoc(doc(state.db, "meta", `flappy_${uid}`), safeRec, { merge: true });
         state.flappySyncError = "";
       } catch (e) {
         console.error("Limonata skor kaydetme hatası:", e);
@@ -3416,42 +3580,7 @@
 
     const FLAPPY_RESET_VER = "2026-12-30-fresh-1";
     async function syncLocalLimonataStats() {
-      const uid = state.myUid;
-      if (!uid || uid === "demo-me" || uid === "demo-partner") return;
-      const email = (state.myEmail || state.store.users?.[uid]?.email || "").trim().toLowerCase();
-      if (!email) return;
-      const map = getFlappyScoresMap();
-      const existing = map[uid];
-      // Bu seferlik her iki hesabın eski karışmış geçmişini bir kez sıfırla; sonrasında yeni oyunlar normal birikir.
-      if (existing && existing.resetVer === FLAPPY_RESET_VER) return;
-      const lsKey = `guncemiz_flappy_reset_${uid}`;
-      try { if (localStorage.getItem(lsKey) === FLAPPY_RESET_VER) return; } catch (e) {}
-
-      const fresh = {
-        uid,
-        email,
-        name: getMyDisplayName(),
-        best: 0,
-        totalScore: 0,
-        runs: 0,
-        enUzak: 0,
-        history: [],
-        resetVer: FLAPPY_RESET_VER,
-        lastPlayedAt: 0
-      };
-      map[uid] = fresh;
-      saveStore();
-      try { localStorage.setItem(lsKey, FLAPPY_RESET_VER); } catch (e) {}
-      if (state.mode === "firebase" && state.db && state.user && navigator.onLine) {
-        try {
-          const { doc, setDoc } = state.fb;
-          await setDoc(doc(state.db, "meta", `flappy_${uid}`), fresh, { merge: false });
-          state.flappySyncError = "";
-        } catch (e) {
-          console.error("Skor sıfırlama hatası:", e);
-          state.flappySyncError = `Sıfırlama buluta yazılamadı (${e?.code || "bağlantı/izin hatası"}).`;
-        }
-      }
+      // Veri kaybı koruması: Yeni cihazdan girişte asla bulut skorlarını sıfırlama.
       if (state.currentTab === "game") renderGameTabScoresOnly();
     }
 
@@ -3470,8 +3599,8 @@
       const email = (state.myEmail || state.store.users?.[uid]?.email || "").trim().toLowerCase();
       const map = getFlappyScoresMap();
       const existing = map[uid];
-      const rec = (existing && existing.resetVer === FLAPPY_RESET_VER)
-        ? existing
+      const rec = existing
+        ? { ...existing }
         : { uid, email, name, best: 0, totalScore: 0, totalMesafe: 0, runs: 0, enUzak: 0, history: [], daily: {}, seenOyunIds: [], seenStartIds: [], resetVer: FLAPPY_RESET_VER };
       rec.name = name;
       if (email) rec.email = email;
@@ -3488,11 +3617,10 @@
       if (!iframe || !iframe.contentWindow) return;
       const today = getTurkeyTodayKey();
       const map = getFlappyScoresMap();
-      const myRec = (map[state.myUid] && map[state.myUid].resetVer === FLAPPY_RESET_VER) ? map[state.myUid] : null;
+      const myRec = map[state.myUid] || null;
       const myDaily = myRec?.daily?.[today] || { usedRuns: 0 };
       const kalanHak = Math.max(0, LIMONATA_GUNLUK_HAK - (Number(myDaily.usedRuns) || 0));
-      const { uid: paUid, rec: rawPaRec } = resolvePartnerFlappyRec(map);
-      const paRec = (rawPaRec && rawPaRec.resetVer === FLAPPY_RESET_VER) ? rawPaRec : null;
+      const { uid: paUid, rec: paRec } = resolvePartnerFlappyRec(map);
       const paDaily = paRec?.daily?.[today];
       let rakip = null;
       if (paDaily && paDaily.parkurSurum === LIMONATA_PARKUR_SURUM && Number(paDaily.best) > 0) {
@@ -3502,7 +3630,7 @@
           skor: Math.max(0, Math.floor(Number(paDaily.best) || 0)),
           mesafe: Math.max(0, Math.floor(Number(paDaily.mesafe) || 0)),
           araPuan: (paDaily.araPuan && typeof paDaily.araPuan === "object") ? paDaily.araPuan : {},
-          hayalet: Array.isArray(paDaily.hayalet) ? paDaily.hayalet.slice(0, 1200) : []
+          hayalet: parseHayalet(paDaily.hayalet)
         };
       }
       iframe.contentWindow.postMessage({
@@ -3572,7 +3700,7 @@
           day.mesafe = pDist;
           day.bestAt = Date.now();
           day.araPuan = (payload.araPuan && typeof payload.araPuan === "object") ? payload.araPuan : {};
-          day.hayalet = Array.isArray(payload.hayalet) ? payload.hayalet.slice(0, 1200) : [];
+          day.hayalet = serializeHayalet(payload.hayalet);
         }
         rec.daily[dKey] = day;
       }
@@ -3587,7 +3715,7 @@
       const myName = getMyDisplayName();
       const zeroRec = (uid, name, email = "") => ({ uid, email, name, best: 0, totalScore: 0, runs: 0, enUzak: 0, history: [], resetVer: FLAPPY_RESET_VER });
       const normalizeRec = (rec, uid, name, email = "") => {
-        if (!rec || rec.resetVer !== FLAPPY_RESET_VER) return zeroRec(uid, name, email);
+        if (!rec || typeof rec !== "object") return zeroRec(uid, name, email);
         return rec;
       };
       const myRec = normalizeRec(map[state.myUid], state.myUid, myName, state.myEmail);
@@ -3722,13 +3850,25 @@
       };
     }
 
+    function nudgeLimonataResize() {
+      const iframe = document.getElementById("limonata-iframe");
+      if (iframe && iframe.contentWindow) {
+        try { iframe.contentWindow.postMessage({ type: "limonata:boyutla" }, "*"); } catch (e) {}
+      }
+    }
+
     function renderGameTab() {
       const root = document.getElementById("tab-game");
       if (!root) return;
+      // Sekme gizliyken (display:none) iframe oluşturma; iOS ana ekran modunda 0x0 boşluk hatasına yol açar
+      if (state.currentTab !== "game" || root.classList.contains("hidden")) {
+        return;
+      }
       syncLocalLimonataStats();
-      // Iframe zaten varsa yeniden yüklememek için sadece skorları tazele
+      // Iframe zaten varsa yeniden yüklememek için sadece skorları tazele ve boyutlandır
       if (root.querySelector("#limonata-iframe")) {
         renderGameTabScoresOnly();
+        setTimeout(nudgeLimonataResize, 80);
         return;
       }
 
@@ -3743,17 +3883,24 @@
             <button type="button" id="btn-limonata-fs-close" class="limonata-fs-close" aria-label="Tam ekrandan çık">× Kapat</button>
             <iframe id="limonata-iframe" src="limonata-oyunu.html" title="Limonata oyunu"
               allow="autoplay; fullscreen; web-share; clipboard-write"
-              style="width:100%;height:min(80dvh,640px);border:0;border-radius:20px;display:block;"></iframe>
+              style="width:100%;height:600px;height:min(80vh,640px);height:min(80dvh,640px);min-height:520px;background:#7fd3dc;border:0;border-radius:20px;display:block;"></iframe>
           </div>
 
           <button type="button" id="btn-limonata-fs" class="limonata-fullscreen-link">
             <svg class="svg-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
             <span>Tam ekran oyna</span>
           </button>
+          <div style="text-align:center;margin-top:8px;">
+            <a href="limonata-oyunu.html" class="small-muted" style="text-decoration:underline;">Oyun kutuda açılmazsa doğrudan aç</a>
+          </div>
         </section>
 
         <div id="limonata-scores-wrap" style="margin-top:16px;"></div>
       `;
+      const iframe = document.getElementById("limonata-iframe");
+      iframe?.addEventListener("load", () => {
+        setTimeout(() => { sendMeydanToIframe(); nudgeLimonataResize(); }, 100);
+      });
       const wrap = document.getElementById("limonata-frame-wrap");
       const openBtn = document.getElementById("btn-limonata-fs");
       const closeBtn = document.getElementById("btn-limonata-fs-close");
@@ -3761,6 +3908,7 @@
         if (!wrap) return;
         wrap.classList.toggle("is-fullscreen", on);
         document.body.classList.toggle("limonata-fs-open", on);
+        setTimeout(nudgeLimonataResize, 120);
       };
       openBtn?.addEventListener("click", () => setFs(true));
       closeBtn?.addEventListener("click", () => setFs(false));
@@ -3780,9 +3928,28 @@
         saveLimonataScore(d);
       }
     });
-    window.addEventListener("focus", () => { if (state.user || state.mode === "demo") syncLocalLimonataStats(); });
+    state.lastRenderedYMD = todayYMDLocal();
+    function checkMidnightRollover() {
+      const nowYMD = todayYMDLocal();
+      if (nowYMD === state.lastRenderedYMD) return;
+      state.lastRenderedYMD = nowYMD;
+      const season = getActiveSeason();
+      const target = getInitialDayForSeason(season);
+      if (isDayLocked(season, state.selectedDay) && !isDayLocked(season, target)) {
+        state.selectedDay = target;
+      }
+      renderStatusBanner();
+      renderCalendarTab();
+      if (state.currentTab === "today" && !isTypingInToday()) renderTodayTab();
+      if (state.currentTab === "game") { renderGameTabScoresOnly(); sendMeydanToIframe(); }
+    }
+    setInterval(checkMidnightRollover, 30000);
+    window.addEventListener("focus", () => { checkMidnightRollover(); if (state.user || state.mode === "demo") syncLocalLimonataStats(); });
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && (state.user || state.mode === "demo")) syncLocalLimonataStats();
+      if (!document.hidden) {
+        checkMidnightRollover();
+        if (state.user || state.mode === "demo") syncLocalLimonataStats();
+      }
     });
 
     function renderCalendarTab() {
@@ -4188,7 +4355,11 @@
         saveStore();
         attachPartnerDayListeners(season.id, state.selectedDay);
         syncPartnerSummaryDocs(season);
-        renderAll();
+        updateAccountChipUI();
+        renderForestTab();
+        renderCalendarTab();
+        if (state.currentTab === "game") renderGameTabScoresOnly();
+        if (state.currentTab === "today" && !isTypingInToday()) renderTodayTab();
       });
       state.unsubs.push(usersUnsub);
 
@@ -4200,17 +4371,27 @@
         saveStore();
       }
 
-      // Flappy skorlarını (meta/flappy_{uid}) ve bağımsız mesajları (meta/notes_{uid}) canlı dinle (ekstra kural gerekmez)
+      // Flappy skorlarını (meta/flappy_{uid}) ve bağımsız mesajları (meta/note_{uid}_{id} + eski meta/notes_{uid}) canlı dinle
       const flappyUnsub = onSnapshot(collection(state.db, "meta"), snap => {
+        state.metaLoaded = true;
         state.flappySyncError = "";
         state.store.flappy = state.store.flappy || {};
         state.store.quickNotes = state.store.quickNotes || {};
+        const nextNoteItems = {};
         let notesChanged = false;
         snap.forEach(mDoc => {
           if (mDoc.id.startsWith("flappy_")) {
             const uid = mDoc.id.replace("flappy_", "");
             state.store.flappy[uid] = mDoc.data();
             if (uid !== state.myUid && (!state.partnerUid || state.partnerUid === "demo-partner")) {
+              state.partnerUid = uid;
+            }
+          } else if (mDoc.id.startsWith("note_")) {
+            const data = mDoc.data() || {};
+            nextNoteItems[mDoc.id] = data;
+            notesChanged = true;
+            const uid = data.authorUid || data.uid || "";
+            if (uid && uid !== state.myUid && (!state.partnerUid || state.partnerUid === "demo-partner")) {
               state.partnerUid = uid;
             }
           } else if (mDoc.id.startsWith("notes_")) {
@@ -4222,10 +4403,15 @@
             }
           }
         });
+        const prevItemKeys = Object.keys(state.store.quickNoteItems || {});
+        if (prevItemKeys.length || Object.keys(nextNoteItems).length) notesChanged = true;
+        state.store.quickNoteItems = nextNoteItems;
         saveStore();
         updateAccountChipUI();
-        syncLocalLimonataStats();
-        if (state.currentTab === "game") renderGameTabScoresOnly();
+        if (state.currentTab === "game") {
+          renderGameTabScoresOnly();
+          sendMeydanToIframe();
+        }
         if (notesChanged && state.currentTab === "today") {
           const sec = document.getElementById("quick-notes-section");
           const activeEl = document.activeElement;
@@ -4252,7 +4438,7 @@
           else if (state.partnerUid && state.partnerUid !== state.myUid) syncPartnerSummaryDocs(season);
           renderForestTab();
           renderCalendarTab();
-          if (day.d === state.selectedDay) renderTodayTab();
+          if (day.d === state.selectedDay && !isTypingInToday()) renderTodayTab();
         }, () => {});
         state.unsubs.push(sUnsub);
 
@@ -4335,6 +4521,7 @@
       authMod.onAuthStateChanged(state.auth, async user => {
         clearDayListeners();
         state.partnerUid = "";
+        state.metaLoaded = false;
         state.partnerSummaryLoadedKey = "";
         state.partnerSummaryInFlight = false;
         state.partnerSummaryCheckedDays = new Set();
