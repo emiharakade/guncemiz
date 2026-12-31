@@ -542,7 +542,7 @@ const baharatAl = id => {
 const HARFLER = ['L','İ','M','O','N','A','T','A'];
 let durum = 'giris';                    // giris | oyun | mola | ikinci | dusus | bitis
 let zaman = 0, S, k, kam = {x: 0, y: 0}, sars = 0, dur = 0, agir = 0;
-let zemin, plat, nesne, dusman, engel, yayli, hediye, parca, yazi, ipucu, sahin, sahin2, sarkit, atesbocegi, tabela, boss, tacDus, akim, zincirAtes, baharatKapi, gx, sonDesen, desenNo;
+let zemin, plat, nesne, dusman, engel, yayli, hediye, parca, yazi, ipucu, bossHalka, sahin, sahin2, sarkit, atesbocegi, tabela, boss, tacDus, akim, zincirAtes, baharatKapi, gx, sonDesen, desenNo;
 let ikinciSay = 0, bitisGonderildi = false;
 
 function harfSeritCiz() {
@@ -574,7 +574,7 @@ function sifirla(menu) {
     ikinciKullanildi: false, gosterdiKumbara: false
   };
   k = {x: 0, y: -20, vy: 0, yerde: true, cirp: AYAR.cirpmaHakki, kanat: 0, egim: 0, sx: 1, sy: 1, dal: false, dok: 0, darbe: 0, kojot: 0, tampon: 0, basili: false, kosu: 0, aci: 0, sonraDal: 0, dalInisT: 0, izT: 0, iz: []};
-  zemin = []; plat = []; nesne = []; dusman = []; engel = []; yayli = []; hediye = []; parca = []; yazi = []; ipucu = [];
+  zemin = []; plat = []; nesne = []; dusman = []; engel = []; yayli = []; hediye = []; parca = []; yazi = []; ipucu = []; bossHalka = [];
   sahin = null; sahin2 = null; sarkit = []; atesbocegi = []; tabela = []; boss = null; tacDus = null; akim = []; zincirAtes = []; baharatKapi = [];
   gx = -900; sonDesen = ''; desenNo = 0; dur = 0; agir = 0; sars = 0; kam.y = 0; bitisGonderildi = false;
   $('bossBar').hidden = true;
@@ -921,8 +921,10 @@ function bossKapat() {
 }
 function bossVur() {
   if (!boss || boss.dok > 0) return;
-  boss.can--; boss.dok = 1.0; sars = 11; dur = .06; Ses.cal('bossVur'); titre(40);
-  sac(boss.x, boss.y, 16, 'tuy', ['#444a75', '#ffd92e', '#fff'], 300);
+  boss.can--; boss.dok = 1.0; sars = 13; dur = .075; Ses.cal('bossVur'); titre(45);
+  if (!azHareket) { bossHalka.push({x: boss.x, y: boss.y, rad: 16, maxR: 96, o: 0.95}); if (bossHalka.length > 6) bossHalka.shift(); }
+  sac(boss.x, boss.y, 18, 'tuy', ['#444a75', '#ffd92e', '#fff'], 320);
+  if (boss.can > 0) yaz(boss.x, boss.y - 52, 'İSABET!', '#ffd92e', 24);
   bossHudGuncelle();
   if (boss.can <= 0) {
     // Ödül!
@@ -1301,8 +1303,12 @@ function carpismalar(dt) {
       const on = zemin.find(z => d.x > z.x && d.x < z.x + z.w);
       if (!on && !d.donus) { d.vy += 900 * dt; d.y += d.vy * dt; if (d.y > 180) d.sil = true; }
       if (d.donus) {
-        // Boss veya diğer rakiplere / kasalara çarpınca 2 kat puan!
-        if (boss && hypot(d.x - boss.x, d.y - boss.y) < 58) { bossVur(); d.sil = true; continue; }
+        // Boss havadayken geri tepen kestane doğrudan ona doğru yükselir (y=0'da altından geçmez!)
+        if (boss) {
+          const dxB = boss.x - d.x, dyB = boss.y - d.y, distB = hypot(dxB, dyB) || 1;
+          d.y = lerp(d.y, boss.y, 1 - Math.exp(-8.5 * dt));
+          if (distB < 66) { bossVur(); d.sil = true; continue; }
+        }
         for (const o of dusman) if (o !== d && !o.sil && hypot(d.x - o.x, d.y - o.y) < 34) { ez(o, false, 2); d.sil = true; break; }
         for (const e of engel) if (!e.sil && abs(d.x - e.x) < 28) { e.sil = true; S.kasaKirdi = true; puanla(80, e.x, -40); d.sil = true; break; }
         continue;
@@ -1364,6 +1370,8 @@ function efektler(dt) {
   sars = max(0, sars - dt * 38);
   for (const p of parca) { p.o -= dt * p.s; p.vy += (p.t === 'tuy' ? 160 : p.t === 'toz' ? -30 : 800) * dt; if (p.t === 'tuy') { p.vx *= 1 - 2 * dt; p.vy *= 1 - 2.5 * dt; } p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.va * dt; }
   parca = parca.filter(p => p.o > 0);
+  for (const h of bossHalka) { h.o -= dt * 2.5; h.rad = lerp(h.rad, h.maxR, 1 - Math.exp(-10 * dt)); }
+  bossHalka = bossHalka.filter(h => h.o > 0);
   for (const y of yazi) { y.o -= dt * 1.15; y.y -= 55 * dt; y.x += S.hiz * dt * .8; }
   yazi = yazi.filter(y => y.o > 0);
 }
@@ -1568,8 +1576,23 @@ function nesneCiz() {
     }
   }
   if (boss) {
+    if (boss.pike && boss.pike.uyari > 0) {
+      const py = -46, renk = boss.pike.sahte ? '#b86bff' : '#ff4444';
+      c.save(); c.strokeStyle = renk; c.lineWidth = 4; c.globalAlpha = 0.38 + sin(zaman * 24) * 0.2;
+      c.setLineDash([14, 10]); c.beginPath(); c.moveTo(k.x - VW * 0.3, py); c.lineTo(boss.x, py); c.stroke();
+      c.setLineDash([]); c.fillStyle = renk; c.font = '800 13px "Baloo 2",system-ui'; c.textAlign = 'right';
+      c.fillText(boss.pike.sahte ? '?!' : 'PİKE!', boss.x - 52, py + 4);
+      c.restore();
+    }
     bossCiz();
-    for (const t of boss.tuy) { c.fillStyle = '#5a608f'; c.strokeStyle = KOYU; c.lineWidth = 2; elips(t.x, t.y, 16, 7, sin(zaman * 5) * .3); c.fill(); c.stroke(); }
+    for (const h of bossHalka) {
+      c.save(); c.globalAlpha = max(0, h.o); c.strokeStyle = '#ffd92e'; c.lineWidth = 4;
+      daire(h.x, h.y, h.rad); c.stroke(); c.restore();
+    }
+    for (const t of boss.tuy) {
+      c.save(); c.fillStyle = 'rgba(29,74,44,.22)'; elips(t.x, -3, 14, 4); c.fill(); c.restore();
+      c.fillStyle = '#5a608f'; c.strokeStyle = KOYU; c.lineWidth = 2; elips(t.x, t.y, 16, 7, sin(zaman * 5) * .3); c.fill(); c.stroke();
+    }
   }
   if (tacDus) {
     c.save(); c.translate(tacDus.x, tacDus.y);
@@ -1580,18 +1603,36 @@ function nesneCiz() {
 }
 
 function bossCiz() {
+  const gOlcek = kis(1 - abs(boss.y) / 360, 0.35, 1.0);
+  c.save(); c.fillStyle = 'rgba(29,74,44,' + (0.26 * gOlcek).toFixed(2) + ')';
+  elips(boss.x, -4, 54 * gOlcek, 9 * gOlcek); c.fill(); c.restore();
+
   c.save(); c.translate(boss.x, boss.y);
-  if (boss.dok > 0 && floor(zaman * 16) % 2) c.globalAlpha = .45;
+  if (boss.dok > 0) {
+    c.rotate(sin(zaman * 38) * 0.12);
+    if (floor(zaman * 16) % 2) c.globalAlpha = .5;
+  } else if (boss.pike && !boss.pike.uyari) c.rotate(-0.16);
   c.scale(2.4, 2.4);
-  const w = sin(zaman * 8); c.strokeStyle = KOYU; c.lineWidth = 1.6;
+  const w = sin(zaman * (boss.can === 1 ? 14 : 8)); c.strokeStyle = KOYU; c.lineWidth = 1.6;
   c.fillStyle = '#3b3f66'; elips(0, 0, 22, 16, -.1); c.fill(); c.stroke();
   daire(-16, -9, 12); c.fill(); c.stroke();
   c.fillStyle = '#f7b23b'; c.beginPath(); c.moveTo(-25, -13); c.lineTo(-42, -5); c.lineTo(-24, -2); c.closePath(); c.fill(); c.stroke();
-  c.fillStyle = boss.pike && boss.pike.uyari > 0 ? '#ff4444' : '#ffd92e'; daire(-19, -11, 4.5); c.fill();
+  c.fillStyle = boss.pike && boss.pike.uyari > 0 ? (boss.pike.sahte ? '#b86bff' : '#ff4444') : (boss.can === 1 ? '#ff4444' : '#ffd92e'); daire(-19, -11, 4.5); c.fill();
   c.fillStyle = KOYU; daire(-20.5, -10.5, 2.1); c.fill();
   // Taç
   c.fillStyle = '#ffd92e'; c.beginPath(); c.moveTo(-25, -20); c.lineTo(-22, -32); c.lineTo(-16, -24); c.lineTo(-10, -34); c.lineTo(-8, -20); c.closePath(); c.fill(); c.stroke();
   c.fillStyle = '#2d3257'; c.beginPath(); c.moveTo(-6, -3); c.quadraticCurveTo(6, -30 * w - 2, 28, -26 * w); c.quadraticCurveTo(18, -6 * w + 2, 13, 2); c.closePath(); c.fill(); c.stroke();
+  c.restore();
+
+  // Boss üstü mini can noktaları
+  c.save();
+  const bosW = (boss.maxCan - 1) * 14;
+  for (let i = 0; i < boss.maxCan; i++) {
+    const px = boss.x - bosW / 2 + i * 14, py = boss.y - 68;
+    c.fillStyle = i < boss.can ? '#ffd92e' : 'rgba(29,74,44,.25)';
+    c.strokeStyle = KOYU; c.lineWidth = 1.6;
+    daire(px, py, 4.5); c.fill(); c.stroke();
+  }
   c.restore();
 }
 
@@ -1855,7 +1896,7 @@ function farkGoster(fark, metre) {
 }
 function hayaletCiz() {
   if (yarisMod !== 'yaris' || kayit.hayaletGizle || boss) return;
-  const rk = aktifRakip();
+  const rk = (meydan && meydan.rakip) ? meydan.rakip : null;
   if (!rk || !Array.isArray(rk.hayalet) || rk.hayalet.length === 0) return;
   const px = parkurX(k.x);
   let enYakin = null;
