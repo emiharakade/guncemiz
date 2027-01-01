@@ -1978,7 +1978,8 @@
       <div style="font-size:11.5px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#A8754A;margin-bottom:4px;">1 Ocak 2027 · Penceredeki İz</div>
       <h3 id="ny27-modal-title" style="margin:0;font-family:var(--font-serif);font-size:24px;color:var(--ink);">İyi ki Sen, İyi Yıllar</h3>
       <div id="ny27-modal-message" class="ny27-message-body"></div>
-      <div id="ny27-modal-meta" class="small-muted" style="margin-bottom:14px;"></div>
+      <div id="ny27-modal-meta" class="small-muted" style="margin-bottom:8px;"></div>
+      <div id="ny27-audio-status" class="small-muted" style="margin-bottom:12px;font-size:12px;min-height:16px;"></div>
       <div style="display:flex;gap:10px;justify-content:center;">
         <button type="button" id="ny27-btn-audio-toggle" class="btn btn-soft" style="flex:1;min-height:44px;">Müziği Durdur</button>
         <button type="button" id="ny27-btn-close" class="btn btn-espresso" style="flex:1;min-height:44px;">Kapat</button>
@@ -2414,6 +2415,8 @@
       let myScore = 0;
       let partnerScore = 0;
       let twinExactCount = 0;
+      let myFirstCount = 0;
+      let partnerFirstCount = 0;
       let togetherCount = 0;
       let gamesPlayedCount = 0;
       let streak = 0;
@@ -2448,6 +2451,17 @@
         const paM = getDayRecord(season.id, d, "togetherNotes", partner);
         if (myM?.met || paM?.met) togetherCount++;
 
+        const qRecMy = getDayRecord(season.id, d, "questionAnswers", my);
+        const qRecPa = getDayRecord(season.id, d, "questionAnswers", partner);
+        if (qRecMy && qRecPa) {
+          const tMyFirst = Number(qRecMy.createdAt || qRecMy.updatedAt || 0);
+          const tPaFirst = Number(qRecPa.createdAt || qRecPa.updatedAt || 0);
+          if (tMyFirst > 0 && tPaFirst > 0 && tMyFirst !== tPaFirst) {
+            if (tMyFirst < tPaFirst) { myScore += 1; myFirstCount++; }
+            else { partnerScore += 1; partnerFirstCount++; }
+          }
+        }
+
         const rFromMy = getDayRecord(season.id, d, "ratings", my);
         const rFromPa = getDayRecord(season.id, d, "ratings", partner);
         if (rFromMy && rFromPa) {
@@ -2471,7 +2485,7 @@
       const maxGrowth = season.days.length * 4;
       const pct = maxGrowth > 0 ? Math.min(100, Math.round((growthPoints / maxGrowth) * 100)) : 0;
 
-      return { completeDays, partialDays, growthPoints, maxGrowth, pct, myScore, partnerScore, twinExactCount, togetherCount, gamesPlayedCount, totalWeeks, streak };
+      return { completeDays, partialDays, growthPoints, maxGrowth, pct, myScore, partnerScore, twinExactCount, myFirstCount, partnerFirstCount, togetherCount, gamesPlayedCount, totalWeeks, streak };
     }
 
     function getStageInfo(pct, theme = "forest") {
@@ -3075,116 +3089,82 @@
       ids.forEach(id => { delete state.drafts[`${seasonId}|${dayNum}|${id}`]; });
     }
 
-    /* === YENİ YIL 2027 GEÇİCİ BÖLÜMÜ (sonradan kaldırılabilir) === */
-    const NY27_UNLOCK_MS = Date.parse("2027-01-01T00:00:00+03:00");
-    function isUserEmirhan() {
-      const em = (state.myEmail || state.user?.email || "").trim().toLowerCase();
-      if (em === "emirhanbahar50@gmail.com") return true;
-      if (em === "meliketekeli13@gmail.com") return false;
-      return getMyDisplayName() === "E";
-    }
-    function isNY27Unlocked() {
-      return Date.now() >= NY27_UNLOCK_MS;
-    }
-    function formatNY27Countdown() {
-      const diff = Math.max(0, NY27_UNLOCK_MS - Date.now());
-      const hrs = Math.floor(diff / 3600000);
-      const mins = Math.floor((diff % 3600000) / 60000);
-      const secs = Math.floor((diff % 60000) / 1000);
-      if (hrs > 0) return `${hrs} sa ${mins} dk kaldı`;
-      if (mins > 0) return `${mins} dk ${secs} sn kaldı`;
-      return `${secs} sn kaldı`;
-    }
+    /* === 1 OCAK 2027 YILBAŞI ANISI (ARŞİV) === */
     function getNY27Record() {
       return state.store.newYear2027 && typeof state.store.newYear2027 === "object"
         ? state.store.newYear2027
         : null;
     }
-    function buildNY27CardHTML() {
+    function buildNY27ArchiveCardHTML() {
       const rec = getNY27Record();
-      const unlocked = isNY27Unlocked();
-      const isE = isUserEmirhan();
-      const msgVal = typeof state.drafts["ny27-message"] === "string"
-        ? state.drafts["ny27-message"]
-        : (rec?.text || "");
-
-      if (isE) {
-        const savedInfo = rec?.updatedAt ? `Kaydedildi · ${formatTimestampTR(rec.updatedAt)}` : "Henüz kaydedilmedi";
-        return `
-          <section class="ny27-card" id="ny27-section" aria-label="2027 Yeni Yıl Mesajı">
-            <div class="ny27-head">
-              <span class="ny27-badge">Yeni Yıl Sürprizi · E → M</span>
-              <span class="state-chip">${unlocked ? "Açıldı" : "1 Ocak 00:00"}</span>
-            </div>
-            <h3 class="ny27-title">M için Yeni Yıl Mesajın</h3>
-            <p class="ny27-sub">${unlocked ? "Sürpriz şu an M’ye açık. Dilediğinde güncelleyebilirsin." : "1 Ocak 00:00’da M dokunduğunda müzikle birlikte açılır."} · ${escapeHTML(savedInfo)}</p>
-            <textarea id="ny27-textarea" class="ny27-textarea" placeholder="Yeni yıl mesajını buraya yaz...">${escapeHTML(msgVal)}</textarea>
-            <div class="ny27-actions">
-              <button type="button" class="btn btn-espresso" id="ny27-btn-save" style="flex:1;min-height:42px;">Mesajı Kaydet</button>
-              <button type="button" class="btn btn-soft" id="ny27-btn-preview" style="min-height:42px;">Müzikle Önizle</button>
-            </div>
-          </section>
-        `;
-      }
-
-      if (!unlocked) {
-        return `
-          <section class="ny27-card" id="ny27-section" aria-label="2027 Yeni Yıl Sürprizi">
-            <div class="ny27-head">
-              <span class="ny27-badge">Yeni Yıl Sürprizi</span>
-              <span class="state-chip">${ICO.lock} Kilitli</span>
-            </div>
-            <h3 class="ny27-title">1 Ocak 00:00’da açılıyor</h3>
-            <p class="ny27-sub" id="ny27-countdown" style="margin-bottom:0;">E’nin yeni yıl notu ve müziği senin için hazır bekliyor · ${escapeHTML(formatNY27Countdown())}</p>
-          </section>
-        `;
-      }
-
+      const dateTxt = rec?.updatedAt ? formatTimestampTR(rec.updatedAt) : "1 Ocak 2027";
       return `
-        <section class="ny27-card ready" id="ny27-section" aria-label="2027 Yeni Yıl Sürprizi">
+        <section class="ny27-card ready" id="ny27-archive-section" style="margin-top:16px;margin-bottom:0;" aria-label="1 Ocak 2027 Yeni Yıl Anısı">
           <div class="ny27-head">
-            <span class="ny27-badge">1 Ocak 2027</span>
-            <span class="state-chip unlocked">Hazır</span>
+            <span class="ny27-badge">1 Ocak 2027 Anısı</span>
+            <span class="state-chip unlocked">Arşivlendi</span>
           </div>
-          <h3 class="ny27-title">Yeni Yıl Sürprizin Açıldı</h3>
-          <p class="ny27-sub">Müziği başlatıp E’nin sana bıraktığı yeni yıl mesajını okumak için dokun.</p>
-          <button type="button" class="btn btn-espresso btn-block" id="ny27-btn-open">Aç ve Dinle</button>
+          <h3 class="ny27-title">Penceredeki İz · Yeni Yıl Notu</h3>
+          <p class="ny27-sub" style="margin-bottom:12px;">İlk günümüzün hatırası · ${escapeHTML(dateTxt)}</p>
+          <button type="button" class="btn btn-espresso btn-block" id="ny27-btn-open">Anıyı ve Müziği Aç</button>
         </section>
       `;
     }
-    function openNY27Modal(previewText) {
+    function openNY27Modal() {
       const modal = document.getElementById("ny27-modal");
       const msgEl = document.getElementById("ny27-modal-message");
       const metaEl = document.getElementById("ny27-modal-meta");
       const audio = document.getElementById("ny27-audio");
       const toggleBtn = document.getElementById("ny27-btn-audio-toggle");
       const closeBtn = document.getElementById("ny27-btn-close");
+      const audioStatus = document.getElementById("ny27-audio-status");
       if (!modal || !msgEl) return;
       const rec = getNY27Record();
-      const finalTxt = (typeof previewText === "string" && previewText.trim())
-        ? previewText.trim()
-        : (rec?.text || "İyi ki varsın, yeni yılın kutlu olsun.");
-      msgEl.textContent = finalTxt;
+      msgEl.textContent = (rec?.text && rec.text.trim())
+        ? rec.text.trim()
+        : "İyi ki varsın, yeni yılın kutlu olsun.";
       if (metaEl) {
         metaEl.textContent = rec?.updatedAt ? `E · ${formatTimestampTR(rec.updatedAt)}` : "E’den M’ye · 1 Ocak 2027";
       }
+      if (audioStatus) audioStatus.textContent = "";
       modal.classList.remove("hidden");
       if (audio) {
-        audio.currentTime = 0;
-        const p = audio.play();
-        if (toggleBtn) toggleBtn.textContent = "Müziği Durdur";
-        if (p && typeof p.catch === "function") {
-          p.catch(() => {
-            if (toggleBtn) toggleBtn.textContent = "Müziği Başlat";
-          });
+        audio.volume = 1;
+        audio.muted = false;
+        audio.onerror = () => {
+          if (toggleBtn) toggleBtn.textContent = "Müziği Başlat";
+          if (audioStatus) audioStatus.textContent = "Ses dosyası bulunamadı (penceredeki-iz.mp3).";
+        };
+        try { audio.currentTime = 0; } catch (e) {}
+        try {
+          if (audio.readyState === 0) audio.load();
+          const p = audio.play();
+          if (toggleBtn) toggleBtn.textContent = "Müziği Durdur";
+          if (p && typeof p.then === "function") {
+            p.then(() => {
+              if (audioStatus) audioStatus.textContent = "";
+            }).catch(() => {
+              if (toggleBtn) toggleBtn.textContent = "Müziği Başlat";
+              if (audioStatus) audioStatus.textContent = "Sesi başlatmak için Müziği Başlat’a dokun.";
+            });
+          }
+        } catch (e) {
+          if (toggleBtn) toggleBtn.textContent = "Müziği Başlat";
         }
       }
       if (toggleBtn) {
         toggleBtn.onclick = () => {
           if (!audio) return;
           if (audio.paused) {
-            audio.play().catch(() => {});
-            toggleBtn.textContent = "Müziği Durdur";
+            audio.volume = 1;
+            audio.muted = false;
+            if (audio.readyState === 0) audio.load();
+            audio.play().then(() => {
+              toggleBtn.textContent = "Müziği Durdur";
+              if (audioStatus) audioStatus.textContent = "";
+            }).catch(() => {
+              toggleBtn.textContent = "Müziği Başlat";
+            });
           } else {
             audio.pause();
             toggleBtn.textContent = "Müziği Başlat";
@@ -3193,70 +3173,12 @@
       }
       const closeModal = () => {
         modal.classList.add("hidden");
-        if (audio) { audio.pause(); }
+        if (audio) audio.pause();
       };
       if (closeBtn) closeBtn.onclick = closeModal;
       modal.onclick = e => { if (e.target === modal) closeModal(); };
     }
-    function bindNY27Handlers(root) {
-      if (!root) return;
-      const ta = root.querySelector("#ny27-textarea");
-      if (ta) {
-        ta.addEventListener("input", () => { state.drafts["ny27-message"] = ta.value; });
-      }
-      const saveBtn = root.querySelector("#ny27-btn-save");
-      if (saveBtn) {
-        saveBtn.onclick = async () => {
-          const text = (ta?.value || "").trim();
-          if (!text) return showToast("Lütfen önce yeni yıl mesajını yaz.");
-          const uid = state.myUid || (state.user ? state.user.uid : "");
-          if (!uid) return showToast("Oturum doğrulanamadı.");
-          saveBtn.disabled = true;
-          try {
-            const payload = {
-              kind: "newyear2027",
-              text: text.slice(0, 4000),
-              uid,
-              authorName: "E",
-              updatedAt: Date.now()
-            };
-            state.store.newYear2027 = payload;
-            saveStore();
-            if (state.mode === "firebase" && state.db && state.user) {
-              const { doc, setDoc } = state.fb;
-              await setDoc(doc(state.db, "meta", `note_${uid}_newyear2027`), payload, { merge: true });
-            }
-            delete state.drafts["ny27-message"];
-            showToast("Yeni yıl mesajın kaydedildi.");
-            renderTodayTab();
-          } catch (e) {
-            console.error("Yeni yıl mesajı kayıt hatası:", e);
-            showToast("Kaydedilemedi, bağlantını kontrol et.");
-          } finally {
-            saveBtn.disabled = false;
-          }
-        };
-      }
-      const previewBtn = root.querySelector("#ny27-btn-preview");
-      if (previewBtn) {
-        previewBtn.onclick = () => openNY27Modal(ta?.value || "");
-      }
-      const openBtn = root.querySelector("#ny27-btn-open");
-      if (openBtn) {
-        openBtn.onclick = () => openNY27Modal();
-      }
-    }
-    setInterval(() => {
-      if (state.currentTab !== "today" || isUserEmirhan()) return;
-      const cdEl = document.getElementById("ny27-countdown");
-      if (!cdEl) return;
-      if (isNY27Unlocked()) {
-        if (!isTypingInToday()) renderTodayTab();
-      } else {
-        cdEl.textContent = `E’nin yeni yıl notu ve müziği senin için hazır bekliyor · ${formatNY27Countdown()}`;
-      }
-    }, 1000);
-    /* === YENİ YIL 2027 JS BİTİŞ === */
+    /* === 1 OCAK 2027 ANISI BİTİŞ === */
 
     function renderTodayTab() {
       const root = document.getElementById("tab-today");
@@ -3299,7 +3221,7 @@
       const paG = getWeekGameRecord(season.id, weekNum, state.partnerUid);
       const weekGameDone = Boolean((myG && myG.gameName) || (paG && paG.gameName));
 
-      let html = buildNY27CardHTML() + `
+      let html = `
         <section class="hero-day">
           <div class="hero-top">
             <button class="nav-circle" id="btn-prev-day" ${d <= 1 ? "disabled" : ""} aria-label="Önceki gün">${ICO.chevL}</button>
@@ -3342,7 +3264,6 @@
           <button class="btn btn-espresso" id="btn-back-to-unlocked">Bugüne Dön</button>
         </section>` + buildQuickNotesSectionHTML();
         root.innerHTML = html;
-        bindNY27Handlers(root);
         bindQuickNotesHandlers(root);
         root.querySelector("#btn-prev-day").onclick = () => { state.selectedDay--; if (state.mode === "firebase") attachPartnerDayListeners(season.id, state.selectedDay); renderTodayTab(); };
         root.querySelector("#btn-next-day").onclick = () => { if (!nextLocked) { state.selectedDay++; if (state.mode === "firebase") attachPartnerDayListeners(season.id, state.selectedDay); renderTodayTab(); } };
@@ -3351,7 +3272,11 @@
         root.querySelector("#btn-back-to-unlocked").onclick = () => {
           const target = getInitialDayForSeason(season);
           if (isDayLocked(season, target)) {
-            showToast("İlk gün 1 Ocak 2027’de açılacak.");
+            if (todayYMDLocal() < season.startDate) {
+              showToast(`İlk gün ${formatDayMonth(parseYMD(season.startDate), true)} tarihinde açılacak.`);
+            } else {
+              showToast("Bu dönemdeki açık günlerin sonuna geldiniz.");
+            }
           } else {
             state.selectedDay = target;
             if (state.mode === "firebase") attachPartnerDayListeners(season.id, state.selectedDay);
@@ -3378,6 +3303,7 @@
           </div>
           <div class="cat-line">${escapeHTML(dayData.cat || season.title)}</div>
           <h2 class="prompt-title">${escapeHTML(dayData.q)}</h2>
+          <div class="small-muted" style="margin:-4px 0 14px;font-style:italic;line-height:1.45;">Soruyu düşün, detaylandır ve dünyanızda hayal et.</div>
 
           <div class="field">
             <label>${escapeHTML(genitive(myName))} cevabı</label>
@@ -3397,24 +3323,32 @@
               <div style="display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:var(--sky-deep);">
                 ${ICO.unlock} İkiniz de cevapladınız · İşte karşılıklı yanıtlarınız
               </div>
-              <div class="compare-grid">
-                <div class="quote-card">
-                  <div class="quote-who">${escapeHTML(myName)}</div>
-                  <div class="quote-lbl">${escapeHTML(genitive(myName))} cevabı</div>
-                  <p class="quote-val">${escapeHTML(myQ.answer)}</p>
-                  <div class="quote-lbl">Tahmini</div>
-                  <p class="quote-val">${escapeHTML(myQ.guess)}</p>
-                  ${renderEntryTime(myQ, "Tarih/Saat")}
-                </div>
-                <div class="quote-card partner">
-                  <div class="quote-who">${escapeHTML(partnerName)}</div>
-                  <div class="quote-lbl">${escapeHTML(genitive(partnerName))} cevabı</div>
-                  <p class="quote-val">${escapeHTML(paQ.answer)}</p>
-                  <div class="quote-lbl">Tahmini</div>
-                  <p class="quote-val">${escapeHTML(paQ.guess)}</p>
-                  ${renderEntryTime(paQ, "Tarih/Saat")}
-                </div>
-              </div>
+              ${(() => {
+                const tMyF = Number(myQ?.createdAt || myQ?.updatedAt || 0);
+                const tPaF = Number(paQ?.createdAt || paQ?.updatedAt || 0);
+                const myFirst = tMyF > 0 && tPaF > 0 && tMyF < tPaF;
+                const paFirst = tMyF > 0 && tPaF > 0 && tPaF < tMyF;
+                return `
+                  <div class="compare-grid">
+                    <div class="quote-card">
+                      <div class="quote-who">${escapeHTML(myName)} ${myFirst ? `<span class="state-chip unlocked" style="font-size:10px;padding:2px 7px;margin-left:4px;">+1 İlk Cevap</span>` : ""}</div>
+                      <div class="quote-lbl">${escapeHTML(genitive(myName))} cevabı</div>
+                      <p class="quote-val">${escapeHTML(myQ.answer)}</p>
+                      <div class="quote-lbl">Tahmini</div>
+                      <p class="quote-val">${escapeHTML(myQ.guess)}</p>
+                      ${renderEntryTime(myQ, "Tarih/Saat")}
+                    </div>
+                    <div class="quote-card partner">
+                      <div class="quote-who">${escapeHTML(partnerName)} ${paFirst ? `<span class="state-chip unlocked" style="font-size:10px;padding:2px 7px;margin-left:4px;">+1 İlk Cevap</span>` : ""}</div>
+                      <div class="quote-lbl">${escapeHTML(genitive(partnerName))} cevabı</div>
+                      <p class="quote-val">${escapeHTML(paQ.answer)}</p>
+                      <div class="quote-lbl">Tahmini</div>
+                      <p class="quote-val">${escapeHTML(paQ.guess)}</p>
+                      ${renderEntryTime(paQ, "Tarih/Saat")}
+                    </div>
+                  </div>
+                `;
+              })()}
 
               <div class="divider"></div>
               <div style="font-size:13.5px;font-weight:700;color:var(--ink);">
@@ -3592,7 +3526,6 @@
 
       html += buildQuickNotesSectionHTML();
       root.innerHTML = html;
-      bindNY27Handlers(root);
       bindQuickNotesHandlers(root);
       bindAndRestoreTodayDrafts(root, season.id, d);
 
@@ -4342,7 +4275,7 @@
             </div>
           </div>
           <div class="small-muted" style="margin-top:10px;text-align:center;">
-            0: Sürpriz · 1: Kısmen · 2: Çok Yakın · 3: Tam İsabet · İkiniz de 3 verirseniz +2 bonus
+            0: Sürpriz · 1: Kısmen · 2: Çok Yakın · 3: Tam İsabet · İkiniz de 3 verirseniz +2 · İlk cevaplayan +1
           </div>
         </section>
 
@@ -4436,6 +4369,7 @@
             }
           </p>
         </section>
+        ${buildNY27ArchiveCardHTML()}
       `;
 
       root.querySelectorAll("[data-activate]").forEach(btn => {
@@ -4445,6 +4379,11 @@
           state.selectedDay = getInitialDayForSeason(getActiveSeason());
           state.calMonthOffset = 0;
           saveStore();
+          if (state.mode === "firebase" && state.db && state.user) {
+            clearDayListeners();
+            state.partnerSummaryCheckedDays = new Set();
+            subscribeAllStatus(getActiveSeason());
+          }
           renderAll();
           showToast("Dönem değiştirildi.");
         };
@@ -4474,17 +4413,21 @@
           try {
             const parsed = JSON.parse(reader.result);
             const data = parsed.data || parsed;
-            if (!data.seasons || !data.entries) throw new Error("Geçersiz format");
+            if (!Array.isArray(data.seasons) || !data.entries || typeof data.entries !== "object") {
+              throw new Error("Geçersiz format");
+            }
             state.store = { ...state.store, ...data };
             saveStore();
             renderAll();
-            showToast("Yedek başarıyla yüklendi.");
+            showToast("Yedek yalnızca bu cihaza yüklendi.");
           } catch (err) {
             showToast("Yedek dosyası okunamadı.");
           }
         };
         reader.readAsText(file);
       };
+      const nyOpenBtn = root.querySelector("#ny27-btn-open");
+      if (nyOpenBtn) nyOpenBtn.onclick = () => openNY27Modal();
     }
 
     function switchTab(tabName) {
@@ -4497,6 +4440,10 @@
       });
       renderAll();
       if (tabName !== "game") stopFlappyLoop();
+      if (tabName !== "settings") {
+        const nyAudio = document.getElementById("ny27-audio");
+        if (nyAudio && !nyAudio.paused) nyAudio.pause();
+      }
       window.scrollTo({ top: 0, behavior: "instant" });
     }
 
@@ -4634,7 +4581,7 @@
           await Promise.all(tasks);
           renderCalendarTab();
           renderForestTab();
-          if (state.currentTab === "today") renderTodayTab();
+          if (state.currentTab === "today" && !isTypingInToday()) renderTodayTab();
         }
         state.partnerSummaryLoadedKey = key;
       } finally {
@@ -4736,14 +4683,7 @@
             sec.replaceWith(tmp.firstElementChild);
             bindQuickNotesHandlers(todayRoot);
           }
-          const nySec = document.getElementById("ny27-section");
-          const typingNY = activeEl && activeEl.id === "ny27-textarea";
-          if (nySec && !typingNY) {
-            const tmpNY = document.createElement("div");
-            tmpNY.innerHTML = buildNY27CardHTML();
-            nySec.replaceWith(tmpNY.firstElementChild);
-            bindNY27Handlers(todayRoot);
-          }
+          // Yılbaşı anısı artık yalnızca Arşiv sekmesinin en altında yer alır
         }
       }, err => {
         console.error("Limonata skor okuma hatası:", err);
@@ -4851,6 +4791,13 @@
           state.user = null;
           state.myUid = "";
           state.myEmail = "";
+          state.drafts = {};
+          state.quickNoteTag = "";
+          state.showAllQuickNotes = false;
+          const nyModal = document.getElementById("ny27-modal");
+          const nyAudio = document.getElementById("ny27-audio");
+          if (nyModal) nyModal.classList.add("hidden");
+          if (nyAudio) nyAudio.pause();
           appShell.classList.add("hidden");
           loginScreen.classList.remove("hidden");
           updateAccountChipUI();
