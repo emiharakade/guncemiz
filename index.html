@@ -2267,6 +2267,49 @@
       if (maxDate && ymd > maxDate) return true;
       return false;
     }
+    const QUESTION_UNLOCK_HOUR = 10;
+    function getTurkeyClockParts(ms = Date.now()) {
+      try {
+        const parts = new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Europe/Istanbul",
+          year: "numeric", month: "2-digit", day: "2-digit",
+          hour: "2-digit", minute: "2-digit", hour12: false
+        }).formatToParts(new Date(ms));
+        const get = t => parts.find(p => p.type === t)?.value || "00";
+        const rawH = Number(get("hour"));
+        return {
+          ymd: `${get("year")}-${get("month")}-${get("day")}`,
+          hour: rawH === 24 ? 0 : rawH,
+          minute: Number(get("minute"))
+        };
+      } catch (e) {
+        const d = new Date(ms + 3 * 3600000);
+        return {
+          ymd: d.toISOString().slice(0, 10),
+          hour: d.getUTCHours(),
+          minute: d.getUTCMinutes()
+        };
+      }
+    }
+    function isQuestionLockedForDay(season, dayNum, ms = Date.now()) {
+      const ymd = addDays(season.startDate, dayNum - 1).toISOString().slice(0, 10);
+      const tr = getTurkeyClockParts(ms);
+      if (ymd > tr.ymd) return true;
+      if (ymd === tr.ymd && tr.hour < QUESTION_UNLOCK_HOUR) return true;
+      return false;
+    }
+    function getQuestionUnlockCountdownText(ms = Date.now()) {
+      const tr = getTurkeyClockParts(ms);
+      const curMin = tr.hour * 60 + tr.minute;
+      const targetMin = QUESTION_UNLOCK_HOUR * 60;
+      const rem = targetMin - curMin;
+      if (rem <= 0) return "Birazdan açılıyor...";
+      const h = Math.floor(rem / 60);
+      const m = rem % 60;
+      if (h > 0 && m > 0) return `Açılmasına ${h} saat ${m} dakika kaldı.`;
+      if (h > 0) return `Açılmasına ${h} saat kaldı.`;
+      return `Açılmasına ${m} dakika kaldı.`;
+    }
     function getWeekNum(dayNum) { return Math.ceil(dayNum / 7); }
     function getWeekGameRecord(seasonId, weekNum, uid) {
       return state.store.entries?.[seasonId]?.[`week-${weekNum}`]?.weeklyGames?.[uid] || null;
@@ -3209,6 +3252,7 @@
 
       const myQDone = Boolean(myQ);
       const paQDone = Boolean(paSt.qDone || paQ);
+      const qTimeLocked = isQuestionLockedForDay(season, d);
       const qUnlocked = myQDone && paQDone && Boolean(paQ);
 
       const myT = getDayRecord(season.id, d, "taskEntries", state.myUid);
@@ -3299,7 +3343,19 @@
 
       if (state.panelMode === "apart") {
         // 1. GİRİŞ: GÜNÜN SORUSU
-        html += `
+        html += qTimeLocked ? `
+        <section class="card accent-sky">
+          <div class="card-top">
+            <span class="eyebrow-badge">${ICO.sparkle} 1. Giriş · Günün Sorusu</span>
+            <span class="state-chip">${ICO.lock} Saat 10.00'da açılır</span>
+          </div>
+          <div class="cat-line">Bugünün sorusu hazırlanıyor</div>
+          <h2 class="prompt-title">Bugünün sorusu saat 10.00'da açılıyor</h2>
+          <div class="lock-banner" style="margin-top:8px;">
+            <div class="lock-icon">${ICO.lock}</div>
+            <div>Yeni sorular her gün Türkiye saatiyle <strong>10.00</strong>'da otomatik açılır. <span id="q-unlock-countdown">${escapeHTML(getQuestionUnlockCountdownText())}</span></div>
+          </div>
+        </section>` : `
         <section class="card accent-sky">
           <div class="card-top">
             <span class="eyebrow-badge">${ICO.sparkle} 1. Giriş · Günün Sorusu</span>
@@ -3396,8 +3452,9 @@
               </div>
             `}
           </div>
-        </section>
+        </section>`;
 
+        html += `
         <!-- 2. GİRİŞ: GÜNÜN GÖREVİ -->
         <section class="card accent-caramel">
           <div class="card-top">
@@ -3546,16 +3603,22 @@
       root.querySelector("#seg-together").onclick = () => { state.panelMode = "together"; renderTodayTab(); };
 
       if (state.panelMode === "apart") {
-        root.querySelector("#btn-save-question").onclick = async () => {
-          const answer = root.querySelector("#inp-my-answer").value.trim();
-          const guess = root.querySelector("#inp-my-guess").value.trim();
-          if (!answer || !guess) return showToast("Lütfen hem kendi cevabını hem tahminini yaz.");
-          await writeDocData(season.id, d, "questionAnswers", { answer, guess }, { qDone: true });
-          clearTodayDrafts(season.id, d, ["inp-my-answer", "inp-my-guess"]);
-          if (state.mode === "firebase") attachPartnerDayListeners(season.id, d);
-          showToast("Cevabın ve tahminin kaydedildi.");
-          renderAll();
-        };
+        const saveQBtn = root.querySelector("#btn-save-question");
+        if (saveQBtn) {
+          saveQBtn.onclick = async () => {
+            if (isQuestionLockedForDay(season, d)) {
+              return showToast("Bugünün sorusu saat 10.00'da açılacak.");
+            }
+            const answer = root.querySelector("#inp-my-answer").value.trim();
+            const guess = root.querySelector("#inp-my-guess").value.trim();
+            if (!answer || !guess) return showToast("Lütfen hem kendi cevabını hem tahminini yaz.");
+            await writeDocData(season.id, d, "questionAnswers", { answer, guess }, { qDone: true });
+            clearTodayDrafts(season.id, d, ["inp-my-answer", "inp-my-guess"]);
+            if (state.mode === "firebase") attachPartnerDayListeners(season.id, d);
+            showToast("Cevabın ve tahminin kaydedildi.");
+            renderAll();
+          };
+        }
 
         root.querySelectorAll(".score-pill").forEach(btn => {
           btn.onclick = async () => {
@@ -4382,9 +4445,25 @@
       }
     });
     state.lastRenderedYMD = todayYMDLocal();
+    state.lastQuestionUnlockKey = `${getTurkeyTodayKey()}|${getTurkeyClockParts().hour >= QUESTION_UNLOCK_HOUR ? 1 : 0}`;
     function checkMidnightRollover() {
       const nowYMD = todayYMDLocal();
-      if (nowYMD === state.lastRenderedYMD) return;
+      const trNow = getTurkeyClockParts();
+      const qKey = `${trNow.ymd}|${trNow.hour >= QUESTION_UNLOCK_HOUR ? 1 : 0}`;
+      const qStateChanged = qKey !== state.lastQuestionUnlockKey;
+      if (qStateChanged) state.lastQuestionUnlockKey = qKey;
+      if (nowYMD === state.lastRenderedYMD) {
+        if (qStateChanged) {
+          if (state.currentTab === "today" && !isTypingInToday()) {
+            renderTodayTab();
+            if (trNow.hour >= QUESTION_UNLOCK_HOUR) showToast("Bugünün sorusu açıldı!");
+          }
+        } else {
+          const cdEl = document.getElementById("q-unlock-countdown");
+          if (cdEl) cdEl.textContent = getQuestionUnlockCountdownText();
+        }
+        return;
+      }
       state.lastRenderedYMD = nowYMD;
       const season = getActiveSeason();
       const target = getInitialDayForSeason(season);
