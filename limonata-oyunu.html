@@ -403,7 +403,7 @@ function hesapAnahtarinaGec(yeniUid) {
   girisBilgiGuncelle();
 }
 function yarimAnahtar() { return 'limonata-yarim:' + (aktifUid || 'misafir'); }
-function yarimKaydet() {
+function yarimKaydet(hafif = false) {
   if (TEST || durum !== 'oyun' && durum !== 'mola') return;
   if (!S || !(S.oyuncuOynadi || S.yem > 0 || S.ez > 0) || !aktifOyunId) return;
   try {
@@ -415,7 +415,7 @@ function yarimKaydet() {
       type: 'limonata:bitti',
       skor, mesafe, yem: S.yem, mod: yarisMod, tarih: yarisTarih,
       oyunId: aktifOyunId, parkurSurum: PARKUR_SURUM, tur: S.tur || 1,
-      araPuan: S.araPuan || {}, hayalet: isYaris ? hayaletOrnek.slice(0, 1200) : [],
+      araPuan: S.araPuan || {}, hayalet: (!hafif && isYaris) ? hayaletOrnek.slice(0, 1200) : [],
       profil: profilOlustur(), at: Date.now()
     };
     localStorage.setItem(yarimAnahtar(), JSON.stringify(ozet));
@@ -2486,7 +2486,7 @@ function dongu(t) {
   const dt = min((t - onceki) / 1000 || 0, .05); onceki = t;
   if (durum === 'bitis') zaman += dt;
   else if (durum !== 'mola') { const n = max(1, Math.ceil(dt * 120)); for (let i = 0; i < n && durum !== 'bitis'; i++) guncelle(dt / n); }
-  if (durum === 'oyun' && S) { const cm = floor(k.x / 50); if (cm >= yarimSonMetre + 100) { yarimSonMetre = cm; yarimKaydet(); } }
+  if (durum === 'oyun' && S) { const cm = floor(k.x / 50); if (cm >= yarimSonMetre + 100) { yarimSonMetre = cm; yarimKaydet(true); } }
   ciz(); if (durum !== 'giris') hudGuncelle();
   Ses.guncelle(durum === 'oyun', S.dalga > 0, Boolean(boss));
 }
