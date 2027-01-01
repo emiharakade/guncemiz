@@ -2122,9 +2122,20 @@
       };
     }
 
-    function saveStore() {
+    let saveStoreTimer = null;
+    function flushSaveStore() {
+      if (saveStoreTimer) { clearTimeout(saveStoreTimer); saveStoreTimer = null; }
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.store)); } catch (e) {}
     }
+    function saveStore() {
+      if (saveStoreTimer) return;
+      saveStoreTimer = setTimeout(() => {
+        saveStoreTimer = null;
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.store)); } catch (e) {}
+      }, 250);
+    }
+    window.addEventListener("pagehide", flushSaveStore);
+    window.addEventListener("beforeunload", flushSaveStore);
     function loadQueue() {
       try { const raw = localStorage.getItem(QUEUE_KEY); return raw ? JSON.parse(raw) : []; } catch (e) { return []; }
     }
@@ -4909,15 +4920,27 @@
       });
       state.unsubs.push(flappyUnsub);
 
+      let statusRenderTimer = null;
+      let statusNeedsToday = false;
+      const scheduleStatusUIRender = (needToday) => {
+        if (needToday) statusNeedsToday = true;
+        if (statusRenderTimer) return;
+        statusRenderTimer = setTimeout(() => {
+          statusRenderTimer = null;
+          const doToday = statusNeedsToday;
+          statusNeedsToday = false;
+          if (state.currentTab === "forest") renderForestTab();
+          if (state.currentTab === "calendar") renderCalendarTab();
+          if (doToday && state.currentTab === "today" && !isTypingInToday()) renderTodayTab();
+        }, 120);
+      };
       for (const day of season.days) {
         const dStr = String(day.d);
         const sUnsub = onSnapshot(collection(state.db, "seasons", season.id, "days", dStr, "status"), snap => {
           snap.forEach(sDoc => setDayStatusLocal(season.id, day.d, sDoc.id, sDoc.data()));
           if (day.d === state.selectedDay) attachPartnerDayListeners(season.id, day.d);
           else if (state.partnerUid && state.partnerUid !== state.myUid) syncPartnerSummaryDocs(season);
-          renderForestTab();
-          renderCalendarTab();
-          if (day.d === state.selectedDay && !isTypingInToday()) renderTodayTab();
+          scheduleStatusUIRender(day.d === state.selectedDay);
         }, () => {});
         state.unsubs.push(sUnsub);
 
