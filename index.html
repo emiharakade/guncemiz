@@ -4833,11 +4833,13 @@
       }
 
       // Flappy skorlarını (meta/flappy_{uid}) ve bağımsız mesajları (meta/note_{uid}_{id} + eski meta/notes_{uid}) canlı dinle
-      const flappyUnsub = onSnapshot(collection(state.db, "meta"), snap => {
+      const flappyUnsub = onSnapshot(collection(state.db, "meta"), { includeMetadataChanges: true }, snap => {
+        const prevMetaLoaded = state.metaLoaded;
         if (!snap.metadata.fromCache) {
           state.metaLoaded = true;
           flushLimonataQueue(state.myUid);
         }
+        if (prevMetaLoaded && !snap.docChanges().length) return;
         state.flappySyncError = "";
         const nextFlappy = {};
         const nextLegacyNotes = {};
