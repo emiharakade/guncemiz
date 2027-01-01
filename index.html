@@ -1572,7 +1572,7 @@
     }
     .limonata-fs-close {
       position: fixed;
-      top: calc(10px + var(--safe-top, 0px));
+      top: calc(58px + var(--safe-top, 0px));
       right: 12px;
       z-index: 95;
       display: none;
@@ -3796,65 +3796,272 @@
       return copy;
     }
 
-    async function pushFlappyRecord(uid, rec) {
-      if (state.mode !== "firebase" || !state.db || !state.user || !navigator.onLine) return;
-      if (!state.metaLoaded) {
-        console.warn("İlk bulut verisi gelmeden skor yazılmadı (veri kaybı koruması).");
-        return;
-      }
-      try {
-        const { doc, setDoc } = state.fb;
-        const safeRec = sanitizeFlappyRecordForFirestore(rec, getTurkeyTodayKey());
-        await setDoc(doc(state.db, "meta", `flappy_${uid}`), safeRec, { merge: true });
-        state.flappySyncError = "";
-      } catch (e) {
-        console.error("Limonata skor kaydetme hatası:", e);
-        state.flappySyncError = `Skor buluta kaydedilemedi (${e?.code || "bağlantı/izin hatası"}).`;
-      }
-    }
-
-    const FLAPPY_RESET_VER = "2026-12-30-fresh-1";
-    async function syncLocalLimonataStats() {
-      // Veri kaybı koruması: Yeni cihazdan girişte asla bulut skorlarını sıfırlama.
-      if (state.currentTab === "game") renderGameTabScoresOnly();
-    }
-
-    const LIMONATA_PARKUR_SURUM = 1;
+    const LIMONATA_QUEUE_PREFIX = "limonata_bekleyen_v1_";
+    const LIMONATA_PARKUR_SURUM = 2;
     const LIMONATA_GUNLUK_HAK = 3;
-    function getTurkeyTodayKey() {
+    const FLAPPY_RESET_VER = "2026-12-30-fresh-1";
+    let limonataFlushActive = false;
+
+    function getTurkeyDateKey(ms = Date.now()) {
       try {
-        return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date());
+        return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date(ms));
       } catch (e) {
-        return new Date().toISOString().slice(0, 10);
+        return new Date(ms).toISOString().slice(0, 10);
       }
     }
-    function ensureMyFlappyRec() {
-      const uid = state.myUid;
-      const name = getMyDisplayName();
-      const email = (state.myEmail || state.store.users?.[uid]?.email || "").trim().toLowerCase();
-      const map = getFlappyScoresMap();
-      const existing = map[uid];
-      const rec = existing
-        ? { ...existing }
+    function getTurkeyTodayKey() { return getTurkeyDateKey(Date.now()); }
+    function getTurkeyYesterdayKey() { return getTurkeyDateKey(Date.now() - 86400000); }
+
+    function loadLimonataQueue(uid) {
+      if (!uid) return [];
+      try {
+        const arr = JSON.parse(localStorage.getItem(LIMONATA_QUEUE_PREFIX + uid) || "[]");
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) { return []; }
+    }
+    function saveLimonataQueue(uid, arr) {
+      if (!uid) return;
+      try {
+        localStorage.setItem(LIMONATA_QUEUE_PREFIX + uid, JSON.stringify(Array.isArray(arr) ? arr.slice(-200) : []));
+      } catch (e) {}
+    }
+    function enqueueLimonataEvent(uid, olay) {
+      if (!uid || !olay || typeof olay !== "object") return;
+      const q = loadLimonataQueue(uid);
+      if (olay.tur === "bitti" && olay.oyunId && q.some(x => x.tur === "bitti" && x.oyunId === olay.oyunId)) return;
+      if (olay.tur === "basladi" && olay.oyunId && q.some(x => x.tur === "basladi" && x.oyunId === olay.oyunId)) return;
+      q.push(olay);
+      saveLimonataQueue(uid, q);
+    }
+
+    function birlestirLimonataProfil(eski, yeni) {
+      const a = (eski && typeof eski === "object") ? eski : null;
+      const b = (yeni && typeof yeni === "object") ? yeni : null;
+      if (!a && !b) return null;
+      if (!a) return { ...b, acikEsya: Array.isArray(b.acikEsya) ? [...new Set(b.acikEsya)] : [] };
+      if (!b) return { ...a, acikEsya: Array.isArray(a.acikEsya) ? [...new Set(a.acikEsya)] : [] };
+      const bDolu = Boolean(
+        (Number(b.kumbara) || 0) > 0 || (Number(b.rekor) || 0) > 0 || (Number(b.yarisRekor) || 0) > 0 ||
+        (Number(b.enUzak) || 0) > 0 || (Number(b.tamamGorev) || 0) > 0 || b.bossYendi ||
+        (Array.isArray(b.acikEsya) && b.acikEsya.length > 0) || Boolean(b.takiliEsya)
+      );
+      const aDolu = Boolean(
+        (Number(a.kumbara) || 0) > 0 || (Number(a.rekor) || 0) > 0 || (Number(a.yarisRekor) || 0) > 0 ||
+        (Number(a.enUzak) || 0) > 0 || (Number(a.tamamGorev) || 0) > 0 || a.bossYendi ||
+        (Array.isArray(a.acikEsya) && a.acikEsya.length > 0) || Boolean(a.takiliEsya)
+      );
+      // Boş/varsayılan profil dolu bulut profilini asla ezmez
+      if (!bDolu && aDolu) return { ...a, acikEsya: Array.isArray(a.acikEsya) ? [...new Set(a.acikEsya)] : [] };
+      const aG = Number(a.guncel) || 0;
+      const bG = Number(b.guncel) || 0;
+      const yeniSecili = bG >= aG;
+      return {
+        kumbara: Math.max(0, Math.floor(Number(yeniSecili ? b.kumbara : a.kumbara) || 0)),
+        acikEsya: [...new Set([...(Array.isArray(a.acikEsya) ? a.acikEsya : []), ...(Array.isArray(b.acikEsya) ? b.acikEsya : [])])],
+        takiliEsya: String((yeniSecili ? b.takiliEsya : a.takiliEsya) || ""),
+        tamamGorev: Math.max(Number(a.tamamGorev) || 0, Number(b.tamamGorev) || 0),
+        bossYendi: Boolean(a.bossYendi || b.bossYendi),
+        rekor: Math.max(Number(a.rekor) || 0, Number(b.rekor) || 0),
+        yarisRekor: Math.max(Number(a.yarisRekor) || 0, Number(b.yarisRekor) || 0),
+        enUzak: Math.max(Number(a.enUzak) || 0, Number(b.enUzak) || 0),
+        guncel: Math.max(aG, bG)
+      };
+    }
+
+    // SAF (side-effect'siz) olay uygulayıcı — hem bulut runTransaction hem yerel önizleme kullanır
+    function limonataOlayUygula(mevcut, olay, metaCtx = {}) {
+      const uid = metaCtx.uid || mevcut?.uid || "";
+      const name = metaCtx.name || mevcut?.name || "E";
+      const email = metaCtx.email || mevcut?.email || "";
+      const rec = (mevcut && typeof mevcut === "object")
+        ? {
+            ...mevcut,
+            daily: (mevcut.daily && typeof mevcut.daily === "object") ? { ...mevcut.daily } : {},
+            history: Array.isArray(mevcut.history) ? [...mevcut.history] : [],
+            seenOyunIds: Array.isArray(mevcut.seenOyunIds) ? [...mevcut.seenOyunIds] : [],
+            seenStartIds: Array.isArray(mevcut.seenStartIds) ? [...mevcut.seenStartIds] : []
+          }
         : { uid, email, name, best: 0, totalScore: 0, totalMesafe: 0, runs: 0, enUzak: 0, history: [], daily: {}, seenOyunIds: [], seenStartIds: [], resetVer: FLAPPY_RESET_VER };
-      rec.name = name;
+      if (uid) rec.uid = uid;
+      if (name) rec.name = name;
       if (email) rec.email = email;
-      rec.uid = uid;
-      rec.resetVer = FLAPPY_RESET_VER;
-      if (!rec.daily || typeof rec.daily !== "object") rec.daily = {};
-      if (!Array.isArray(rec.seenOyunIds)) rec.seenOyunIds = [];
-      if (!Array.isArray(rec.seenStartIds)) rec.seenStartIds = [];
-      map[uid] = rec;
+
+      if (!olay || typeof olay !== "object") return rec;
+      const today = getTurkeyTodayKey();
+      const yesterday = getTurkeyYesterdayKey();
+      const olayAt = (typeof olay.at === "number" && Number.isFinite(olay.at) && olay.at > 0) ? olay.at : Date.now();
+      const oid = typeof olay.oyunId === "string" ? olay.oyunId.slice(0, 80) : "";
+
+      if (olay.tur === "basladi") {
+        if (olay.mod !== "yaris") return rec;
+        const dKey = (typeof olay.tarih === "string" && /^\d{4}-\d{2}-\d{2}$/.test(olay.tarih)) ? olay.tarih : today;
+        if (dKey !== today && dKey !== yesterday) return rec;
+        if (oid && rec.seenStartIds.includes(oid)) return rec;
+        if (oid) rec.seenStartIds = [oid, ...rec.seenStartIds].slice(0, 150);
+        const prevDay = (rec.daily[dKey] && typeof rec.daily[dKey] === "object") ? rec.daily[dKey] : {};
+        const surumAyni = Number(prevDay.parkurSurum) === LIMONATA_PARKUR_SURUM;
+        rec.daily[dKey] = {
+          best: surumAyni ? (Number(prevDay.best) || 0) : 0,
+          mesafe: surumAyni ? (Number(prevDay.mesafe) || 0) : 0,
+          usedRuns: Math.min(LIMONATA_GUNLUK_HAK, (Number(prevDay.usedRuns) || 0) + 1),
+          bestAt: surumAyni ? (Number(prevDay.bestAt) || 0) : 0,
+          araPuan: (surumAyni && prevDay.araPuan && typeof prevDay.araPuan === "object") ? { ...prevDay.araPuan } : {},
+          hayalet: surumAyni ? (prevDay.hayalet || "") : "",
+          parkurSurum: LIMONATA_PARKUR_SURUM,
+          startedIds: Array.isArray(prevDay.startedIds) ? [...new Set([oid, ...prevDay.startedIds].filter(Boolean))].slice(0, 20) : (oid ? [oid] : [])
+        };
+        return rec;
+      }
+
+      if (olay.tur === "bitti") {
+        const rawScore = Number(olay.skor);
+        const rawDist = Number(olay.mesafe);
+        if (!Number.isFinite(rawScore) || rawScore < 0 || !Number.isFinite(rawDist) || rawDist < 0) return rec;
+        const pDist = Math.floor(rawDist);
+        const pScore = Math.floor(rawScore) > 0 ? Math.floor(rawScore) : pDist;
+        if (pScore <= 0 && pDist <= 0) return rec;
+        if (oid && rec.seenOyunIds.includes(oid)) return rec;
+        if (oid) rec.seenOyunIds = [oid, ...rec.seenOyunIds].slice(0, 150);
+
+        const seeds = Math.max(0, Math.floor(Number(olay.yem) || 0));
+        const mod = olay.mod === "yaris" ? "yaris" : "serbest";
+        const dKey = (typeof olay.tarih === "string" && /^\d{4}-\d{2}-\d{2}$/.test(olay.tarih)) ? olay.tarih : getTurkeyDateKey(olayAt);
+
+        // Hesap ayrımı: best YALNIZCA bu turun skoruyla karşılaştırılır (oyundan gelen rekor kullanılmaz!)
+        if (pScore > (Number(rec.best) || 0)) rec.best = pScore;
+        if (pDist > (Number(rec.enUzak) || 0)) rec.enUzak = pDist;
+        rec.totalScore = Math.floor(Number(rec.totalScore) || 0) + pScore;
+        rec.totalMesafe = Math.floor(Number(rec.totalMesafe) || 0) + pDist;
+        rec.runs = Math.floor(Number(rec.runs) || 0) + 1;
+        rec.lastPlayedAt = Math.max(Number(rec.lastPlayedAt) || 0, olayAt);
+        rec.history = [{ score: pScore, mesafe: pDist, yem: seeds, mod, tarih: dKey, at: olayAt, uid: rec.uid, email: rec.email, name: rec.name }, ...rec.history].slice(0, 300);
+
+        // Gece yarısı yarışı: tarih bugün ya da dün (eşleşen başlangıçla) ise başladığı güne yazılır
+        const prevDay = (rec.daily[dKey] && typeof rec.daily[dKey] === "object") ? rec.daily[dKey] : null;
+        const dunEslesiyor = dKey === yesterday && Boolean(
+          (oid && prevDay && Array.isArray(prevDay.startedIds) && prevDay.startedIds.includes(oid)) ||
+          (oid && rec.seenStartIds.includes(oid))
+        );
+        if (mod === "yaris" && olay.parkurSurum === LIMONATA_PARKUR_SURUM && (dKey === today || dunEslesiyor)) {
+          const surumAyni = prevDay && Number(prevDay.parkurSurum) === LIMONATA_PARKUR_SURUM;
+          const day = prevDay
+            ? {
+                ...prevDay,
+                best: surumAyni ? (Number(prevDay.best) || 0) : 0,
+                mesafe: surumAyni ? (Number(prevDay.mesafe) || 0) : 0,
+                bestAt: surumAyni ? (Number(prevDay.bestAt) || 0) : 0,
+                araPuan: (surumAyni && prevDay.araPuan && typeof prevDay.araPuan === "object") ? { ...prevDay.araPuan } : {},
+                hayalet: surumAyni ? (prevDay.hayalet || "") : "",
+                parkurSurum: LIMONATA_PARKUR_SURUM
+              }
+            : { best: 0, mesafe: 0, usedRuns: 1, bestAt: 0, araPuan: {}, hayalet: "", parkurSurum: LIMONATA_PARKUR_SURUM };
+          day.parkurSurum = LIMONATA_PARKUR_SURUM;
+          day.usedRuns = Math.max(1, Math.min(LIMONATA_GUNLUK_HAK, Number(day.usedRuns) || 1));
+          if (pScore > (Number(day.best) || 0) || (pScore === (Number(day.best) || 0) && pDist > (Number(day.mesafe) || 0))) {
+            day.best = pScore;
+            day.mesafe = pDist;
+            day.bestAt = olayAt;
+            // Tam değiştirme: eski kısa/uzun turun araPuan noktaları artık sızmaz
+            day.araPuan = (olay.araPuan && typeof olay.araPuan === "object") ? { ...olay.araPuan } : {};
+            day.hayalet = serializeHayalet(olay.hayalet);
+          }
+          rec.daily[dKey] = day;
+        }
+
+        if (olay.profil && typeof olay.profil === "object") {
+          const mergedProfil = birlestirLimonataProfil(rec.profil, olay.profil);
+          if (mergedProfil) rec.profil = mergedProfil;
+        }
+      }
       return rec;
     }
+
+    function getEffectiveFlappyRec(uid) {
+      const base = getFlappyScoresMap()[uid] || null;
+      const q = loadLimonataQueue(uid);
+      if (!q.length) return base;
+      const ctx = {
+        uid,
+        name: uid === state.myUid ? getMyDisplayName() : (base?.name || "E"),
+        email: uid === state.myUid ? (state.myEmail || state.store.users?.[uid]?.email || "") : (base?.email || "")
+      };
+      let rec = base;
+      for (const olay of q) rec = limonataOlayUygula(rec, olay, ctx);
+      return rec;
+    }
+
+    async function flushLimonataQueue(uid = state.myUid) {
+      if (!uid || limonataFlushActive) return;
+      if (state.mode !== "firebase" || !state.db || !state.user || uid !== state.user.uid) return;
+      const q = loadLimonataQueue(uid);
+      if (!q.length) return;
+      if (!navigator.onLine) {
+        state.flappySyncError = "Skor telefonda güvende, bağlantı gelince gönderilecek.";
+        if (state.currentTab === "game") renderGameTabScoresOnly();
+        return;
+      }
+      limonataFlushActive = true;
+      let shouldReflush = false;
+      try {
+        const { doc, runTransaction } = state.fb;
+        const ref = doc(state.db, "meta", `flappy_${uid}`);
+        const ctx = {
+          uid,
+          name: getMyDisplayName(),
+          email: (state.myEmail || state.store.users?.[uid]?.email || "").trim().toLowerCase()
+        };
+        const snapBatch = [...q];
+        let finalRec = null;
+        await runTransaction(state.db, async tx => {
+          const serverSnap = await tx.get(ref);
+          let rec = serverSnap.exists() ? serverSnap.data() : null;
+          for (const olay of snapBatch) {
+            rec = limonataOlayUygula(rec, olay, ctx);
+          }
+          const safeRec = sanitizeFlappyRecordForFirestore(rec, getTurkeyTodayKey());
+          tx.set(ref, safeRec);
+          finalRec = safeRec;
+        });
+        // Başarılı olunca sadece işlenen olayları kuyruktan çıkar
+        const processedKeys = new Set(snapBatch.map(x => `${x.tur}|${x.oyunId || ""}|${x.at || 0}`));
+        const remaining = loadLimonataQueue(uid).filter(x => !processedKeys.has(`${x.tur}|${x.oyunId || ""}|${x.at || 0}`));
+        saveLimonataQueue(uid, remaining);
+        if (finalRec) {
+          getFlappyScoresMap()[uid] = finalRec;
+          saveStore();
+        }
+        shouldReflush = remaining.length > 0;
+        state.flappySyncError = remaining.length ? "Skor telefonda güvende, bağlantı gelince gönderilecek." : "";
+      } catch (e) {
+        console.error("Limonata transaction hatası:", e);
+        state.flappySyncError = "Skor telefonda güvende, bağlantı gelince gönderilecek.";
+      } finally {
+        limonataFlushActive = false;
+        if (state.currentTab === "game") {
+          renderGameTabScoresOnly();
+          sendMeydanToIframe();
+        }
+        if (shouldReflush && navigator.onLine && state.user && uid === state.user.uid) {
+          setTimeout(() => flushLimonataQueue(uid), 120);
+        }
+      }
+    }
+
+    async function syncLocalLimonataStats() {
+      if (state.currentTab === "game") renderGameTabScoresOnly();
+      if (state.user) flushLimonataQueue(state.myUid);
+    }
+
     function sendMeydanToIframe() {
       const iframe = document.getElementById("limonata-iframe");
       if (!iframe || !iframe.contentWindow) return;
       const today = getTurkeyTodayKey();
       const map = getFlappyScoresMap();
-      const myRec = map[state.myUid] || null;
+      const hazir = Boolean(state.mode === "demo" || state.metaLoaded || state.lastValidKalanHakDate === today);
+      const myRec = state.myUid ? getEffectiveFlappyRec(state.myUid) : null;
       const myDaily = myRec?.daily?.[today] || { usedRuns: 0 };
       const kalanHak = Math.max(0, LIMONATA_GUNLUK_HAK - (Number(myDaily.usedRuns) || 0));
+      if (state.metaLoaded) state.lastValidKalanHakDate = today;
       const { uid: paUid, rec: paRec } = resolvePartnerFlappyRec(map);
       const paDaily = paRec?.daily?.[today];
       let rakip = null;
@@ -3870,78 +4077,74 @@
       }
       iframe.contentWindow.postMessage({
         type: "limonata:meydan",
+        hazir,
+        uid: state.myUid || "",
         tarih: today,
         tohum: `limonata|${LIMONATA_PARKUR_SURUM}|${today}`,
         parkurSurum: LIMONATA_PARKUR_SURUM,
-        kalanHak,
+        kalanHak: hazir ? kalanHak : null,
+        profil: myRec?.profil || null,
         rakip
       }, "*");
     }
+
     async function recordLimonataStart({ mod, tarih, oyunId }) {
-      if (!state.myUid || mod !== "yaris") return;
-      const today = getTurkeyTodayKey();
-      const dKey = (typeof tarih === "string" && /^\d{4}-\d{2}-\d{2}$/.test(tarih)) ? tarih : today;
-      if (dKey !== today) return;
-      const rec = ensureMyFlappyRec();
-      const oid = typeof oyunId === "string" ? oyunId.slice(0, 80) : "";
-      if (oid && rec.seenStartIds.includes(oid)) return;
-      if (oid) rec.seenStartIds = [oid, ...rec.seenStartIds].slice(0, 150);
-      const day = rec.daily[dKey] || { best: 0, mesafe: 0, usedRuns: 0, bestAt: 0, araPuan: {}, hayalet: [], parkurSurum: LIMONATA_PARKUR_SURUM };
-      day.usedRuns = Math.min(LIMONATA_GUNLUK_HAK, (Number(day.usedRuns) || 0) + 1);
-      day.parkurSurum = LIMONATA_PARKUR_SURUM;
-      rec.daily[dKey] = day;
-      saveStore();
-      await pushFlappyRecord(state.myUid, rec);
+      const uid = state.myUid;
+      if (!uid || mod !== "yaris") return;
+      const olay = {
+        tur: "basladi",
+        mod: "yaris",
+        tarih: (typeof tarih === "string" && /^\d{4}-\d{2}-\d{2}$/.test(tarih)) ? tarih : getTurkeyTodayKey(),
+        oyunId: typeof oyunId === "string" ? oyunId.slice(0, 80) : "",
+        at: Date.now()
+      };
+      enqueueLimonataEvent(uid, olay);
+      if (state.mode === "demo") {
+        const ctx = { uid, name: getMyDisplayName(), email: state.myEmail || "demo@local" };
+        getFlappyScoresMap()[uid] = limonataOlayUygula(getFlappyScoresMap()[uid], olay, ctx);
+        saveStore();
+        saveLimonataQueue(uid, []);
+      } else {
+        await flushLimonataQueue(uid);
+      }
       if (state.currentTab === "game") renderGameTabScoresOnly();
     }
-    async function saveLimonataScore(payload) {
-      if (!state.myUid || !payload || typeof payload !== "object") return;
+
+    async function saveLimonataScore(payload, sourceWin) {
+      const uid = state.myUid;
+      if (!uid || !payload || typeof payload !== "object") return;
       const rawScore = Number(payload.skor);
       const rawDist = Number(payload.mesafe);
       if (!Number.isFinite(rawScore) || rawScore < 0 || !Number.isFinite(rawDist) || rawDist < 0) return;
-      const pDist = Math.floor(rawDist);
-      const pScore = Math.floor(rawScore) > 0 ? Math.floor(rawScore) : pDist;
-      if (pScore <= 0 && pDist <= 0) return;
-      const seeds = Math.max(0, Math.floor(Number(payload.yem) || 0));
-      const gameBest = Math.max(0, Math.floor(Number(payload.rekor) || 0));
-      const mod = payload.mod === "yaris" ? "yaris" : "serbest";
-      const oid = typeof payload.oyunId === "string" ? payload.oyunId.slice(0, 80) : "";
-      const today = getTurkeyTodayKey();
-      const dKey = (typeof payload.tarih === "string" && /^\d{4}-\d{2}-\d{2}$/.test(payload.tarih)) ? payload.tarih : today;
-
-      const uid = state.myUid;
-      const name = getMyDisplayName();
-      const email = (state.myEmail || state.store.users?.[uid]?.email || "").trim().toLowerCase();
-      const rec = ensureMyFlappyRec();
-      // Tekrar kayıt engeli (aynı oyunId iki kez yazılmaz)
-      if (oid && rec.seenOyunIds.includes(oid)) return;
-      if (oid) rec.seenOyunIds = [oid, ...rec.seenOyunIds].slice(0, 150);
-
-      const bestCand = Math.max(pScore, gameBest);
-      if (bestCand > (rec.best || 0)) rec.best = bestCand;
-      if (pDist > (rec.enUzak || 0)) rec.enUzak = pDist;
-      rec.totalScore = (Math.floor(Number(rec.totalScore) || 0)) + pScore;
-      rec.totalMesafe = (Math.floor(Number(rec.totalMesafe) || 0)) + pDist;
-      rec.runs = (rec.runs || 0) + 1;
-      rec.lastPlayedAt = Date.now();
-      rec.history = [{ score: pScore, mesafe: pDist, yem: seeds, mod, tarih: dKey, at: Date.now(), uid, email, name }, ...(rec.history || [])].slice(0, 300);
-
-      if (mod === "yaris" && payload.parkurSurum === LIMONATA_PARKUR_SURUM && dKey === today) {
-        const day = rec.daily[dKey] || { best: 0, mesafe: 0, usedRuns: 1, bestAt: 0, araPuan: {}, hayalet: [], parkurSurum: LIMONATA_PARKUR_SURUM };
-        day.parkurSurum = LIMONATA_PARKUR_SURUM;
-        day.usedRuns = Math.max(1, Math.min(LIMONATA_GUNLUK_HAK, Number(day.usedRuns) || 1));
-        if (pScore > (Number(day.best) || 0) || (pScore === (Number(day.best) || 0) && pDist > (Number(day.mesafe) || 0))) {
-          day.best = pScore;
-          day.mesafe = pDist;
-          day.bestAt = Date.now();
-          day.araPuan = (payload.araPuan && typeof payload.araPuan === "object") ? payload.araPuan : {};
-          day.hayalet = serializeHayalet(payload.hayalet);
-        }
-        rec.daily[dKey] = day;
+      const olayAt = (typeof payload.at === "number" && Number.isFinite(payload.at) && payload.at > 0) ? payload.at : Date.now();
+      const olay = {
+        tur: "bitti",
+        skor: rawScore,
+        mesafe: rawDist,
+        yem: payload.yem,
+        mod: payload.mod === "yaris" ? "yaris" : "serbest",
+        tarih: (typeof payload.tarih === "string" && /^\d{4}-\d{2}-\d{2}$/.test(payload.tarih)) ? payload.tarih : getTurkeyDateKey(olayAt),
+        oyunId: typeof payload.oyunId === "string" ? payload.oyunId.slice(0, 80) : "",
+        parkurSurum: payload.parkurSurum,
+        araPuan: payload.araPuan,
+        hayalet: payload.hayalet,
+        profil: payload.profil || null,
+        at: olayAt
+      };
+      enqueueLimonataEvent(uid, olay);
+      // Kuyruğa güvenle yazıldığı anda oyuna alındı onayı gönder (yarım tur kaydı ancak bundan sonra silinir)
+      if (sourceWin && olay.oyunId) {
+        try { sourceWin.postMessage({ type: "limonata:alindi", oyunId: olay.oyunId }, "*"); } catch (e) {}
       }
-
-      saveStore();
-      await pushFlappyRecord(uid, rec);
+      if (state.mode === "demo") {
+        const ctx = { uid, name: getMyDisplayName(), email: state.myEmail || "demo@local" };
+        getFlappyScoresMap()[uid] = limonataOlayUygula(getFlappyScoresMap()[uid], olay, ctx);
+        saveStore();
+        saveLimonataQueue(uid, []);
+      } else {
+        if (state.currentTab === "game") renderGameTabScoresOnly();
+        await flushLimonataQueue(uid);
+      }
       if (state.currentTab === "game") renderGameTabScoresOnly();
     }
 
@@ -3953,7 +4156,7 @@
         if (!rec || typeof rec !== "object") return zeroRec(uid, name, email);
         return rec;
       };
-      const myRec = normalizeRec(map[state.myUid], state.myUid, myName, state.myEmail);
+      const myRec = normalizeRec(getEffectiveFlappyRec(state.myUid), state.myUid, myName, state.myEmail);
       const { uid: paUid, rec: rawPaRec } = resolvePartnerFlappyRec(map);
       const paFallback = myName === "E" ? "M" : "E";
       const paName = paUid && rawPaRec ? resolveLabelByUid(paUid, rawPaRec) : paFallback;
@@ -4116,7 +4319,7 @@
 
           <div id="limonata-frame-wrap" class="limonata-full-bleed">
             <button type="button" id="btn-limonata-fs-close" class="limonata-fs-close" aria-label="Tam ekrandan çık">× Kapat</button>
-            <iframe id="limonata-iframe" src="limonata-oyunu.html" title="Limonata oyunu"
+            <iframe id="limonata-iframe" src="limonata-oyunu.html?v=4" title="Limonata oyunu"
               allow="autoplay; fullscreen; web-share; clipboard-write"
               style="width:100%;height:600px;height:min(80vh,640px);height:min(80dvh,640px);min-height:520px;background:#7fd3dc;border:0;border-radius:20px;display:block;"></iframe>
           </div>
@@ -4126,7 +4329,7 @@
             <span>Tam ekran oyna</span>
           </button>
           <div style="text-align:center;margin-top:8px;">
-            <a href="limonata-oyunu.html" class="small-muted" style="text-decoration:underline;">Oyun kutuda açılmazsa doğrudan aç</a>
+            <a href="limonata-oyunu.html?v=4" class="small-muted" style="text-decoration:underline;">Oyun kutuda açılmazsa doğrudan aç</a>
           </div>
         </section>
 
@@ -4146,7 +4349,11 @@
         setTimeout(nudgeLimonataResize, 120);
       };
       openBtn?.addEventListener("click", () => setFs(true));
-      closeBtn?.addEventListener("click", () => setFs(false));
+      closeBtn?.addEventListener("click", () => {
+        const fr = document.getElementById("limonata-iframe");
+        if (fr && fr.contentWindow) { try { fr.contentWindow.postMessage({ type: "limonata:duraklat" }, "*"); } catch (e) {} }
+        setFs(false);
+      });
       renderGameTabScoresOnly();
     }
 
@@ -4160,7 +4367,7 @@
       } else if (d.type === "limonata:basladi") {
         recordLimonataStart({ mod: d.mod, tarih: d.tarih, oyunId: d.oyunId });
       } else if (d.type === "limonata:bitti") {
-        saveLimonataScore(d);
+        saveLimonataScore(d, e.source);
       }
     });
     state.lastRenderedYMD = todayYMDLocal();
@@ -4179,6 +4386,7 @@
       if (state.currentTab === "game") { renderGameTabScoresOnly(); sendMeydanToIframe(); }
     }
     setInterval(checkMidnightRollover, 30000);
+    window.addEventListener("online", () => { if (state.user) flushLimonataQueue(state.myUid); });
     window.addEventListener("focus", () => { checkMidnightRollover(); if (state.user || state.mode === "demo") syncLocalLimonataStats(); });
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
@@ -4439,7 +4647,11 @@
         btn.classList.toggle("active", btn.dataset.tab === tabName);
       });
       renderAll();
-      if (tabName !== "game") stopFlappyLoop();
+      if (tabName !== "game") {
+        stopFlappyLoop();
+        const fr = document.getElementById("limonata-iframe");
+        if (fr && fr.contentWindow) { try { fr.contentWindow.postMessage({ type: "limonata:duraklat" }, "*"); } catch (e) {} }
+      }
       if (tabName !== "settings") {
         const nyAudio = document.getElementById("ny27-audio");
         if (nyAudio && !nyAudio.paused) nyAudio.pause();
@@ -4622,7 +4834,10 @@
 
       // Flappy skorlarını (meta/flappy_{uid}) ve bağımsız mesajları (meta/note_{uid}_{id} + eski meta/notes_{uid}) canlı dinle
       const flappyUnsub = onSnapshot(collection(state.db, "meta"), snap => {
-        state.metaLoaded = true;
+        if (!snap.metadata.fromCache) {
+          state.metaLoaded = true;
+          flushLimonataQueue(state.myUid);
+        }
         state.flappySyncError = "";
         const nextFlappy = {};
         const nextLegacyNotes = {};
