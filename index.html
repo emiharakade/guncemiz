@@ -3353,7 +3353,7 @@
           <h2 class="prompt-title">Bugünün sorusu saat 10.00'da açılıyor</h2>
           <div class="lock-banner" style="margin-top:8px;">
             <div class="lock-icon">${ICO.lock}</div>
-            <div>Yeni sorular her gün Türkiye saatiyle <strong>10.00</strong>'da otomatik açılır. <span id="q-unlock-countdown">${escapeHTML(getQuestionUnlockCountdownText())}</span></div>
+            <div>Yeni soru ve görevler her gün Türkiye saatiyle <strong>10.00</strong>'da otomatik açılır. <span id="q-unlock-countdown">${escapeHTML(getQuestionUnlockCountdownText())}</span></div>
           </div>
         </section>` : `
         <section class="card accent-sky">
@@ -3454,7 +3454,19 @@
           </div>
         </section>`;
 
-        html += `
+        html += qTimeLocked ? `
+        <!-- 2. GİRİŞ: GÜNÜN GÖREVİ -->
+        <section class="card accent-caramel">
+          <div class="card-top">
+            <span class="eyebrow-badge caramel">${ICO.check} 2. Giriş · Günün Görevi</span>
+            <span class="state-chip">${ICO.lock} Saat 10.00'da açılır</span>
+          </div>
+          <h3 class="prompt-title md">Bugünün görevi saat 10.00'da açılıyor</h3>
+          <div class="lock-banner" style="margin-top:8px;">
+            <div class="lock-icon">${ICO.lock}</div>
+            <div>Yeni görevler de soruyla birlikte Türkiye saatiyle <strong>10.00</strong>'da otomatik açılır. <span id="t-unlock-countdown">${escapeHTML(getQuestionUnlockCountdownText())}</span></div>
+          </div>
+        </section>` : `
         <!-- 2. GİRİŞ: GÜNÜN GÖREVİ -->
         <section class="card accent-caramel">
           <div class="card-top">
@@ -3502,8 +3514,9 @@
               </div>
             `}
           </div>
-        </section>
+        </section>`;
 
+        html += `
         <!-- HAFTALIK OYUN (ZORUNLU) -->
         <section class="card accent-espresso">
           <div class="card-top">
@@ -3630,23 +3643,35 @@
           };
         });
 
-        root.querySelector("#btn-toggle-task").onclick = async () => {
-          const nextDone = !myTDone;
-          const note = root.querySelector("#inp-task-note").value.trim();
-          await writeDocData(season.id, d, "taskEntries", { done: nextDone, note }, { tDone: nextDone });
-          clearTodayDrafts(season.id, d, ["inp-task-note"]);
-          if (state.mode === "firebase") attachPartnerDayListeners(season.id, d);
-          showToast(nextDone ? "Görev tamamlandı." : "Görev işareti kaldırıldı.");
-          renderAll();
-        };
+        const toggleTaskBtn = root.querySelector("#btn-toggle-task");
+        if (toggleTaskBtn) {
+          toggleTaskBtn.onclick = async () => {
+            if (isQuestionLockedForDay(season, d)) {
+              return showToast("Bugünün görevi saat 10.00'da açılacak.");
+            }
+            const nextDone = !myTDone;
+            const note = root.querySelector("#inp-task-note").value.trim();
+            await writeDocData(season.id, d, "taskEntries", { done: nextDone, note }, { tDone: nextDone });
+            clearTodayDrafts(season.id, d, ["inp-task-note"]);
+            if (state.mode === "firebase") attachPartnerDayListeners(season.id, d);
+            showToast(nextDone ? "Görev tamamlandı." : "Görev işareti kaldırıldı.");
+            renderAll();
+          };
+        }
 
-        root.querySelector("#btn-save-task-note").onclick = async () => {
-          const note = root.querySelector("#inp-task-note").value.trim();
-          await writeDocData(season.id, d, "taskEntries", { done: myTDone, note }, { tDone: myTDone });
-          clearTodayDrafts(season.id, d, ["inp-task-note"]);
-          showToast("Görev notun kaydedildi.");
-          renderAll();
-        };
+        const saveTaskNoteBtn = root.querySelector("#btn-save-task-note");
+        if (saveTaskNoteBtn) {
+          saveTaskNoteBtn.onclick = async () => {
+            if (isQuestionLockedForDay(season, d)) {
+              return showToast("Bugünün görevi saat 10.00'da açılacak.");
+            }
+            const note = root.querySelector("#inp-task-note").value.trim();
+            await writeDocData(season.id, d, "taskEntries", { done: myTDone, note }, { tDone: myTDone });
+            clearTodayDrafts(season.id, d, ["inp-task-note"]);
+            showToast("Görev notun kaydedildi.");
+            renderAll();
+          };
+        }
 
         root.querySelector("#btn-save-game").onclick = async () => {
           const gameName = root.querySelector("#inp-game-name").value.trim();
@@ -4456,11 +4481,14 @@
         if (qStateChanged) {
           if (state.currentTab === "today" && !isTypingInToday()) {
             renderTodayTab();
-            if (trNow.hour >= QUESTION_UNLOCK_HOUR) showToast("Bugünün sorusu açıldı!");
+            if (trNow.hour >= QUESTION_UNLOCK_HOUR) showToast("Bugünün sorusu ve görevi açıldı!");
           }
         } else {
+          const cdText = getQuestionUnlockCountdownText();
           const cdEl = document.getElementById("q-unlock-countdown");
-          if (cdEl) cdEl.textContent = getQuestionUnlockCountdownText();
+          if (cdEl) cdEl.textContent = cdText;
+          const cdTaskEl = document.getElementById("t-unlock-countdown");
+          if (cdTaskEl) cdTaskEl.textContent = cdText;
         }
         return;
       }
